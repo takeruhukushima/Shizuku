@@ -1,6 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    { "source": "/client-metadata.json", "destination": "/api/client-metadata" },
     { "source": "/b/:path*", "destination": "/api/render?path=/b/:path*" },
     { "source": "/s/:path*", "destination": "/api/render?path=/s/:path*" },
     { "source": "/c/:path*", "destination": "/api/render?path=/c/:path*" },

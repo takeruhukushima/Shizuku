@@ -41,6 +41,7 @@ export async function verifyCredential(uri: string): Promise<VerificationResult>
     return result
   }
   result.credential = credentialRecord.value
+  result.credentialCid = credentialRecord.cid
   result.recordState = 'valid'
   add(result, 'A2-A3', true, 'credentialを直接取得しLexicon検証に合格')
 

@@ -7,7 +7,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "dev": "vite",
-    "build": "npm run lex:build && vue-tsc -b && vite build && vite build --ssr src/ssr/entry.ts --outDir dist/server",
+    "build": "pnpm lex:build && vue-tsc -b && vite build && vite build --ssr src/ssr/entry.ts --outDir dist/server",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -36,6 +36,7 @@ export type IssuerState = 'trusted' | 'untrusted' | 'self-issued' | 'not-evaluat
 
 export type VerificationResult = {
   credentialUri: string
+  credentialCid?: string
   recordState: RecordState
   evidenceState: EvidenceState
   issuerState: IssuerState
