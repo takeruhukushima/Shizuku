@@ -20,9 +20,15 @@ export async function createBounty(session: OAuthSession, input: {
 }): Promise<CreatedRecord> {
   if (input.ethicsStatus === 'approved' && !input.irbNumber?.trim()) throw new Error('承認済みの場合はIRB番号が必要です')
   return clientFor(session).create(Bounty.main, {
-    ...input,
-    sourceUris: input.sourceUris as l.UriString[] | undefined,
-    closesAt: input.closesAt as l.DatetimeString | undefined,
+    title: input.title,
+    description: input.description,
+    taskType: input.taskType,
+    awardTitle: input.awardTitle,
+    ethicsStatus: input.ethicsStatus,
+    ...(input.estimate ? { estimate: input.estimate } : {}),
+    ...(input.sourceUris?.length ? { sourceUris: input.sourceUris as l.UriString[] } : {}),
+    ...(input.irbNumber ? { irbNumber: input.irbNumber } : {}),
+    ...(input.closesAt ? { closesAt: input.closesAt as l.DatetimeString } : {}),
     createdAt: timestamp(),
   })
 }
@@ -33,7 +39,13 @@ export async function createSubmission(session: OAuthSession, input: {
   const scheme = new URL(input.resultUri).protocol
   if (!['https:', 'doi:'].includes(scheme)) throw new Error('成果物URLはhttpsまたはdoiに限ります')
   if (input.resultHash && !/^[a-f0-9]{64}$/.test(input.resultHash)) throw new Error('SHA-256は64文字の16進小文字で入力してください')
-  return clientFor(session).create(Submission.main, { ...input, resultUri: input.resultUri as l.UriString, createdAt: timestamp() })
+  return clientFor(session).create(Submission.main, {
+    bounty: input.bounty,
+    resultUri: input.resultUri as l.UriString,
+    ...(input.resultHash ? { resultHash: input.resultHash } : {}),
+    ...(input.note ? { note: input.note } : {}),
+    createdAt: timestamp(),
+  })
 }
 
 export async function createCredential(session: OAuthSession, input: {
@@ -42,9 +54,12 @@ export async function createCredential(session: OAuthSession, input: {
   const bountyOwner = parseAtUri(input.bounty.uri).did
   if (bountyOwner !== session.sub) throw new Error('自分の依頼に対してのみ称号を発行できます')
   return clientFor(session).create(Credential.main, {
-    ...input,
     subject: input.subject as l.DidString,
-    expiresAt: input.expiresAt as l.DatetimeString | undefined,
+    awardTitle: input.awardTitle,
+    bounty: input.bounty,
+    submission: input.submission,
+    ...(input.statement ? { statement: input.statement } : {}),
+    ...(input.expiresAt ? { expiresAt: input.expiresAt as l.DatetimeString } : {}),
     createdAt: timestamp(),
   })
 }
@@ -54,7 +69,12 @@ export async function revokeCredential(session: OAuthSession, input: {
 }): Promise<CreatedRecord> {
   const parsed = parseAtUri(input.credential.uri)
   if (parsed.did !== session.sub) throw new Error('自分が発行した称号のみ取り消せます')
-  return clientFor(session).create(Revocation.main, { ...input, createdAt: timestamp() }, { rkey: parsed.rkey })
+  return clientFor(session).create(Revocation.main, {
+    credential: input.credential,
+    reason: input.reason,
+    ...(input.note ? { note: input.note } : {}),
+    createdAt: timestamp(),
+  }, { rkey: parsed.rkey })
 }
 
 export async function receiveCredential(session: OAuthSession, credential: StrongRef, subject: string): Promise<CreatedRecord> {
