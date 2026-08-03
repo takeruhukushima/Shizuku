@@ -3,7 +3,7 @@
 > *One drop at a time.*
 > 誰の貢献も、一滴として科学に残る。
 
-**バージョン**: 4.0
+**バージョン**: 4.1
 **最終更新**: 2026-08-03
 **前身**: Sui/Move 版 requirements.md v0.5（破棄済み）
 **対象読者**: 開発者 / AIコーディングエージェント (Claude Code)
@@ -12,6 +12,7 @@
 
 - **v4.0**: **証拠チェーン検証を追加し表示を三軸化 (§6.3, §6.4)**。Credential の逆方向受け渡しを要件化 (§10.3)。非機能要件を復旧し **SSRF 対策を必須化 (§14)**。Requester = Issuer を確定 (§10.5)。`application` を R2 へ延期。SDK を `@atproto/lex` に一本化。AR-01 の表現を研究用途に合うよう修正
 - **v3.1**: 外部レビューを受けて改訂。**クロスPDS受け渡しフローを要件化 (§10)**。`credentialRef` を Phase 0 に格上げ。検証を「レコード状態」と「発行者評価」の二軸に分離 (§6.3)。revocation の rkey を credential と一致させ検証を1回の `getRecord` に (§5.6)。Lexicon の AT ネットワーク公開を追加 (§5.9、要ドメイン)。ツールを `@atproto/lex` に更新。DB撤廃時の残存記述を除去。Lexicon の型・必須項目を修正
+- **v4.1**: 2アカウントでのUX検証を反映。Requester側の非権威的な提出受信箱 `submissionRef` を追加。依頼詳細から受信済み提出を審査できる導線を要件化。「自己発行」を「依頼者発行」へ改称し、Issuerとsubjectが同じ自己授与をアプリで拒否する。
 - **v3.0**: 外部データベースを全廃。全体一覧を R2 へ移動し、発見を安定URL + 外部検索エンジンに委ねる方式へ
 - **v2.0**: スコープを Phase 0 に縮小。firehose 購読と npm 公開をロードマップへ
 - **v1.0**: データ層を Sui から AT Protocol へ全面移行
@@ -108,18 +109,19 @@
 | 6 | 成果提出（Contributor の PDS へ書き込み） | ✅ | |
 | 7 | **AT-URI の手動受け渡しフロー**（§10） | ✅ | |
 | 8 | 称号の発行（Issuer の PDS へ書き込み） | ✅ | |
-| 9 | `credentialRef`（保有者側のポインタ。§5.7） | ✅ | |
-| 10 | 称号の取り消し（revocation。§5.6） | ✅ | |
-| 11 | 検証ページ（**証拠チェーン検証 + 三軸表示**。§6） | ✅ | |
-| 12 | 応募 (`application`) の表明 | | R2 |
-| 13 | 全体の依頼一覧（firehose 購読 / AppView） | | R2 |
-| 14 | モデレーション（インデックスからの除外） | | R2 |
-| 15 | AIエージェント向け MCP サーバー | | R3 |
-| 16 | ORCID 連携による Sybil 緩和 | | R4 |
-| 17 | 包含証明つき検証 (T2。§6.2) | | R5 |
-| 18 | ScholarView の判断レコードとの相互参照 | | R6 |
-| 19 | 自前 PDS / did:web への移行 | | R7 |
-| 20 | 金銭・トークン報酬 | | R8 (要法務確認) |
+| 9 | `submissionRef`（依頼者側の受信箱ポインタ。§5.4.1） | ✅ | |
+| 10 | `credentialRef`（保有者側のポインタ。§5.7） | ✅ | |
+| 11 | 称号の取り消し（revocation。§5.6） | ✅ | |
+| 12 | 検証ページ（**証拠チェーン検証 + 三軸表示**。§6） | ✅ | |
+| 13 | 応募 (`application`) の表明 | | R2 |
+| 14 | 全体の依頼一覧（firehose 購読 / AppView） | | R2 |
+| 15 | モデレーション（インデックスからの除外） | | R2 |
+| 16 | AIエージェント向け MCP サーバー | | R3 |
+| 17 | ORCID 連携による Sybil 緩和 | | R4 |
+| 18 | 包含証明つき検証 (T2。§6.2) | | R5 |
+| 19 | ScholarView の判断レコードとの相互参照 | | R6 |
+| 20 | 自前 PDS / did:web への移行 | | R7 |
+| 21 | 金銭・トークン報酬 | | R8 (要法務確認) |
 
 **\*2 について**: `_lexicon.<domain>` の DNS TXT が必要なため、**管理下のドメインが前提**。
 `*.vercel.app` では実施できない。ドメインが無い場合は R1 として延期し、
@@ -154,6 +156,7 @@
 | `app.shizuku.bounty` | Requester | ✅ |
 | ~~`app.shizuku.application`~~ | — | **R2 へ延期。§5.3** |
 | `app.shizuku.submission` | Contributor | ✅（成果の主張） |
+| `app.shizuku.submissionRef` | Requester | ❌ **受信箱用。検証の根拠にしてはならない** |
 | `app.shizuku.credential` | **Issuer** | ✅（「AがBに与えた」はAが所有） |
 | `app.shizuku.revocation` | **Issuer** | ✅ |
 | `app.shizuku.credentialRef` | Contributor | ❌ **非権威的。検証に使ってはならない** |
@@ -247,6 +250,37 @@ Phase 0 の流れは **依頼 → 成果提出 → 称号発行** の3ステッ�
 }
 ```
 
+### 5.4.1 `app.shizuku.submissionRef` — Requester側の非権威的な受信箱
+
+```json
+{
+  "lexicon": 1,
+  "id": "app.shizuku.submissionRef",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["bounty", "submission", "receivedAt"],
+        "properties": {
+          "bounty": { "type": "ref", "ref": "com.atproto.repo.strongRef" },
+          "submission": { "type": "ref", "ref": "com.atproto.repo.strongRef" },
+          "receivedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}
+```
+
+Contributor側のsubmissionはRequesterのPDSから列挙できない。URLを受け取ったRequesterが、確認済みのsubmissionへのポインタを自分のPDSへ保存することで、依頼詳細に「受信済みの提出」を作る。
+
+- **FR-SR1**: `submissionRef` はRequester自身のbountyだけを参照できること。
+- **FR-SR2**: 一覧表示時はsubmissionRef、submission、bountyのLexiconとStrongRef CIDを毎回検証すること。
+- **FR-SR3**: `submissionRef` は受信・発見のためだけに使い、credentialの検証根拠にしないこと。
+- **FR-SR4**: 一覧を「ネットワーク上の全提出」と表現しないこと。Requesterが外部チャネルで受け取り保存したものだけである。
+
 ### 5.5 `app.shizuku.credential`
 
 ```json
@@ -281,6 +315,7 @@ Phase 0 の流れは **依頼 → 成果提出 → 称号発行** の3ステッ�
   根拠となる提出物のない一般的な称号を扱いたくなった場合は、別 NSID を新設すること。
 - **FR-L2**: `bounty.awardTitle` と `credential.awardTitle` が一致しない場合、
   検証ページは**両方を表示**する。credential 側を正とし、依頼側との差異を注記する。
+- **FR-CRED1**: Shizukuからcredentialを発行する際、Issuer DIDとsubject DIDが同じなら拒否すること。Requester自身への自己授与を通常導線に含めない。
 
 ### 5.6 `app.shizuku.revocation` — **rkey を credential と一致させる**
 
@@ -439,7 +474,7 @@ credential と revocation だけを取得して「有効」と表示してはな
 [C] 発行者評価
   C1. Issuer の DID を issuer-policy.json の許可リストと照合する
   C2. Issuer のハンドルを解決し、DID と相互に一致することを確認する
-  C3. Issuer の DID と bounty のリポジトリ DID が一致するか判定する（自己発行の検出）
+  C3. Issuer の DID と bounty のリポジトリ DID が一致するか判定する（依頼者発行の検出）
 ```
 
 - **FR-V2**: 検証ページはインデックスや `credentialRef` を参照してはならない。必ず Issuer の PDS へ直接問い合わせる。
@@ -465,11 +500,11 @@ AT Protocol が示すのは「この Issuer の現在のリポジトリに、こ
 |---|---|---|
 | **レコード状態** | 有効 / 取り消し済み / 期限切れ / 存在しない / 確認できない | Issuer の現在の主張 |
 | **証拠チェーン** | 整合 / 不整合 / 取得できない | 参照している依頼と成果が実在し、辻褄が合うか |
-| **発行者評価** | 認定 Issuer / 未認定 Issuer / 自己発行 / 評価対象外 | 誰の主張として読むべきか |
+| **発行者の立場** | 認定 Issuer / 未認定 Issuer / 依頼者発行 / 評価対象外 | 誰の主張として読むべきか |
 
 - **FR-V7**: 「認定 Issuer」は Shizuku が保持する DID 許可リストによる**表示上の注記**にすぎない。
   レコードの有効性・証拠の整合性とは独立であることを文面で示す。
-- **FR-V8**: Issuer と依頼者が同一の場合、**「自己発行」と明示する**（§10.5）。隠さない。
+- **FR-V8**: Issuer と依頼者が同一の場合、**「依頼者発行」と明示する**（§10.5）。これはIssuerとsubjectが同じ自己授与ではないと併記する。
 - **FR-V9**: 発行者の**ハンドルと DID の両方**を表示する。ハンドルはドメイン管理権の証明、DID は永続的な識別子。
 - **FR-V10**: 「この称号は資格・学位・免許ではない」「保有者の一意性は保証しない」を常時表示する。
 - **FR-V11**: `createdAt` は**投稿者の自己申告時刻**であり、信頼できるタイムスタンプではない旨を注記する。
@@ -554,6 +589,7 @@ PLC ディレクトリという信頼点に依存することをドキュメン�
 | 画面 | 実現方法 | 永続化 |
 |---|---|---|
 | 自分の依頼一覧 | ログイン中の DID に `listRecords` | 不要 |
+| 自分の依頼への受信済み提出 | Requesterの `submissionRef` を `listRecords` → 各Contributorに `getRecord` | 不要 |
 | 任意 DID の依頼一覧 | `/u/:handleOrDid` で当該リポジトリを `listRecords` | 不要 |
 | 自分の称号一覧 | 自分の `credentialRef` を `listRecords` → 各 Issuer に `getRecord`（FR-C3 の検証を必ず行う） | 不要 |
 | 発行した称号一覧 | 自分の `credential` を `listRecords` | 不要 |
@@ -609,7 +645,8 @@ Phase 0 ではこれを技術で解決せず、**手動の受け渡しを正式�
    - AT-URI から DID を解決し getRecord できること
    - submission.bounty の StrongRef が、Requester 自身の bounty を指していること
    - 取得した bounty の CID が StrongRef の CID と一致すること
-6. Requester が承認する場合、Issuer として credential を発行する
+6. Requester が比較・後日審査したい場合、submissionRef を自分のPDSへ保存する
+7. Requester が承認する場合、ContributorのDIDをsubjectとしてcredentialを発行する
 ```
 
 ### 10.2 要件（往路）
@@ -627,6 +664,8 @@ Phase 0 ではこれを技術で解決せず、**手動の受け渡しを正式�
   「自動で通知されます」と誤解させる文言を使わないこと。
 - **FR-H6**: 共有用の定型文（依頼タイトル + 共有 URL + 一言）をコピーできるようにする。
   外部チャネルへの貼り付けが実質的な「送信」であるため、ここの摩擦を最小化する。
+- **FR-H11**: 依頼詳細はRequesterがsubmissionRefへ保存した提出を一覧表示し、提出詳細と審査画面へ遷移できること。
+- **FR-H12**: 審査画面は「Requester/Issuer＝ログイン中DID」と「Contributor/subject＝submission所有DID」を別要素で表示すること。
 
 ### 10.3 復路: Issuer → Contributor（称号の受け取り）— **見落としやすい**
 
@@ -666,7 +705,9 @@ Phase 0 ではこれを技術で解決せず、**手動の受け渡しを正式�
 
 > **Phase 0 では、Requester が Issuer を兼ねる。**
 > ただし credential の価値は Issuer の信用に依存するため、
-> **Requester = Issuer である事実を検証ページに「自己発行」として明示する**（FR-V8）。
+> **Requester = Issuer である事実を検証ページに「依頼者発行」として明示する**（FR-V8）。
+
+「依頼者発行」はRequesterとIssuerが同じという意味であり、Contributor本人が自分に称号を与える「自己授与」ではない。Shizukuの通常導線ではIssuer DIDとsubject DIDが同じ発行を拒否する。
 
 **理由**: 両者を分離すると、submission の AT-URI を Requester から Issuer へ渡す
 **第2の手動受け渡し**が必要になり、Phase 0 の複雑さが倍増する。
@@ -885,7 +926,7 @@ shizuku/
 
 **Lexicon と基本フロー**
 
-1. Lexicon 5種（bounty / submission / credential / revocation / credentialRef）が定義され、`lex build` で型が生成されている。
+1. Lexicon 6種（bounty / submission / submissionRef / credential / revocation / credentialRef）が定義され、`lex build` で型が生成されている。
 2. Bluesky アカウントを持つ第三者が OAuth でログインし、依頼を作成できる。
 3. 作成した依頼が自分の一覧に現れる（`listRecords` 経由。永続化なし）。
 4. 別のアカウントが成果提出を行える。
@@ -896,44 +937,45 @@ shizuku/
 6. Requester が AT-URI または共有 URL を貼り付けて提出内容を読み込める（FR-H2）。
 7. 他人の依頼への提出を貼り付けると拒否される（FR-H3）。
 8. StrongRef の CID 不一致を検出して承認をブロックする（FR-H4）。
-9. 承認すると **Issuer 自身のリポジトリに** `credential` が作られる。
+9. RequesterがsubmissionRefを保存すると、依頼詳細の受信済み提出一覧から審査へ戻れる（FR-SR1〜SR4, FR-H11）。
+10. 承認すると **Issuer 自身のリポジトリに**、Contributorをsubjectとする`credential`が作られる。Issuerとsubjectが同じ場合は拒否される（FR-CRED1）。
 
 **復路の受け渡し（§10.3）**
 
-10. 発行後、Issuer に共有 URL と定型文が提示される（FR-H7）。
-11. Contributor が貼り付けて `credentialRef` を保存でき、自分の称号一覧に表示される。
-12. **`subject` が自分でない credential を貼り付けると、保存が拒否される**（FR-H8）。
-13. 他人の credential へのポインタを直接リポジトリに書いても、称号一覧に表示されない（FR-C3）。
+11. 発行後、Issuer に共有 URL と定型文が提示される（FR-H7）。
+12. Contributor が貼り付けて `credentialRef` を保存でき、自分の称号一覧に表示される。
+13. **`subject` が自分でない credential を貼り付けると、保存が拒否される**（FR-H8）。
+14. 他人の credential へのポインタを直接リポジトリに書いても、称号一覧に表示されない（FR-C3）。
 
 **検証**
 
-14. 検証ページが §6.2 の A1〜A5・B1〜B7・C1〜C3 をすべて実行する。
-15. 失効確認が **1 回の `getRecord`** で完了する（FR-R1）。
-16. `RecordNotFound` 以外のエラーを「未取消」と扱わない（FR-R3）。
-17. **存在しない submission を参照する credential が「有効」と表示されない**（FR-V5）。
-18. **他人の submission を参照する credential で証拠チェーンが「不整合」になる**（B6）。
-19. 検証ページが**レコード状態・証拠チェーン・発行者評価を別々の要素として**表示する（FR-V6）。
-20. Requester = Issuer の場合に「自己発行」と表示される（FR-V8）。
-21. Issuer の PDS を到達不能にすると「確認できません」と表示される（**「有効」にならない**）。
+15. 検証ページが §6.2 の A1〜A5・B1〜B7・C1〜C3 をすべて実行する。
+16. 失効確認が **1 回の `getRecord`** で完了する（FR-R1）。
+17. `RecordNotFound` 以外のエラーを「未取消」と扱わない（FR-R3）。
+18. **存在しない submission を参照する credential が「有効」と表示されない**（FR-V5）。
+19. **他人の submission を参照する credential で証拠チェーンが「不整合」になる**（B6）。
+20. 検証ページが**レコード状態・証拠チェーン・発行者評価を別々の要素として**表示する（FR-V6）。
+21. Requester = Issuer の場合に「依頼者発行」と表示され、Contributor本人の自己授与ではないと説明される（FR-V8）。
+22. Issuer の PDS を到達不能にすると「確認できません」と表示される（**「有効」にならない**）。
 
 **非機能**
 
-22. プライベート IP・ループバック・リンクローカルを指す PDS エンドポイントへの接続が拒否される（NFR-S2）。
-23. リダイレクト先も再検査される（NFR-S4）。
-24. レコード内の HTML タグが描画されずエスケープされる（NFR-S6）。
-25. **Shizuku が管理するサーバー側データストアが存在しない**（環境変数に DB の接続情報がない）。
-26. **SSR を全て停止した状態でも、SPA からログイン・依頼作成・称号発行ができる**（RQ-04）。
-27. `/b` `/s` `/c` `/u` が JavaScript 無効のブラウザでも結果を返し、リンクプレビューが出る。
+23. プライベート IP・ループバック・リンクローカルを指す PDS エンドポイントへの接続が拒否される（NFR-S2）。
+24. リダイレクト先も再検査される（NFR-S4）。
+25. レコード内の HTML タグが描画されずエスケープされる（NFR-S6）。
+26. **Shizuku が管理するサーバー側データストアが存在しない**（環境変数に DB の接続情報がない）。
+27. **SSR を全て停止した状態でも、SPA からログイン・依頼作成・称号発行ができる**（RQ-04）。
+28. `/b` `/s` `/c` `/u` が JavaScript 無効のブラウザでも結果を返し、リンクプレビューが出る。
 
 **制約の明示**
 
-28. §8 の AR-01〜AR-07 がすべて実装または UI 上で担保されている。
-29. Lexicon を公開した場合、`_lexicon` の DNS TXT からスキーマが解決できる。
+29. §8 の AR-01〜AR-07 がすべて実装または UI 上で担保されている。
+30. Lexicon を公開した場合、`_lexicon` の DNS TXT からスキーマが解決できる。
     未公開の場合、README に「Lexicon は未公開」と明記されている（FR-L3）。
-30. 手動受け渡しが Phase 0 の制約であること、全体一覧が存在しないことが UI と README に明記されている。
-31. **Shizuku を完全に停止した状態でも、`getRecord` を直接叩けば称号が取得・検証できることを、手順つきで文書化する。**
+31. 手動受け渡しが Phase 0 の制約であること、全体一覧が存在しないことが UI と README に明記されている。
+32. **Shizuku を完全に停止した状態でも、`getRecord` を直接叩けば称号が取得・検証できることを、手順つきで文書化する。**
 
-> **31 が本プロジェクトの本質。** これが成立しないなら AT Protocol を使う意味がない。
+> **32 が本プロジェクトの本質。** これが成立しないなら AT Protocol を使う意味がない。
 > 逆にこれさえ成立すれば、firehose も全体一覧も無くても、主張は成立している。
 
 ---

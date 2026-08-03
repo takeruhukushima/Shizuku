@@ -13,6 +13,7 @@ export default function handler(request: RequestLike, response: ResponseLike) {
     'atproto',
     'repo:app.shizuku.bounty?action=create',
     'repo:app.shizuku.submission?action=create',
+    'repo:app.shizuku.submissionRef?action=create',
     'repo:app.shizuku.credential?action=create',
     'repo:app.shizuku.revocation?action=create',
     'repo:app.shizuku.credentialRef?action=create',

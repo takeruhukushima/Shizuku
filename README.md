@@ -7,7 +7,7 @@ Shizuku Phase 0 は、AT Protocol 上で科学貢献レコードを作成・受�
 
 ## 現在の状態
 
-- Lexicon 5種: `bounty` / `submission` / `credential` / `revocation` / `credentialRef`
+- Lexicon 6種: `bounty` / `submission` / `submissionRef` / `credential` / `revocation` / `credentialRef`
 - Vue 3 SPA: OAuthログイン後、本人のPDSへ直接レコードを作成
 - 操作ページ: `/request/new` / `/submit` / `/review` / `/receive` / `/records` / `/revoke`
 - SSRページ: `/b` / `/s` / `/c` / `/u` をJavaScriptなしでも描画
@@ -22,9 +22,10 @@ Lexicon未公開の現時点では、「NSIDから第三者が独立にスキー
 
 1. Requesterが依頼を自分のPDSへ作成し、共有URLを外部チャネルで告知する。
 2. Contributorが成果を自分のPDSへ作成し、表示されたAT-URI・共有URL・定型文をRequesterへ送る。
-3. Requesterが成果URLを貼り付ける。Shizukuはsubmission、bounty、StrongRef CID、依頼者DIDを確認してからcredentialを発行する。
-4. Requesterがcredential共有URLをContributorへ送る。
-5. Contributorが証拠チェーンを確認し、本人のPDSへ非権威的な`credentialRef`を保存する。
+3. Requesterが成果URLを貼り付ける。Shizukuはsubmission、bounty、StrongRef CID、依頼者DIDを確認する。
+4. Requesterは必要に応じて非権威的な`submissionRef`を自分のPDSへ保存する。依頼詳細には、この受信済み提出だけが一覧表示される。
+5. RequesterがContributorをsubjectとするcredentialを発行し、共有URLをContributorへ送る。
+6. Contributorが証拠チェーンを確認し、本人のPDSへ非権威的な`credentialRef`を保存する。
 
 自動通知はありません。知らない人の依頼を偶然見つける全体一覧もありません。`credentialRef`を保存しなくてもIssuer側のcredentialは有効で、検証できます。
 
@@ -41,7 +42,7 @@ pnpm test
 pnpm build
 ```
 
-ローカルOAuthでは `http://127.0.0.1:<port>` を使います。`localhost`はAT Protocolのloopback client制約により自動的にIP形式へ移行します。本番では `/client-metadata.json` が、Shizukuの5コレクションに対する`create`だけを要求します。パスワードは保持せず、セッションはブラウザのIndexedDBに保存されます。
+ローカルOAuthでは `http://127.0.0.1:<port>` を使います。`localhost`はAT Protocolのloopback client制約により自動的にIP形式へ移行します。本番では `/client-metadata.json` が、Shizukuの6コレクションに対する`create`だけを要求します。パスワードは保持せず、セッションはブラウザのIndexedDBに保存されます。
 
 ## Shizuku停止後の直接検証
 
@@ -74,7 +75,7 @@ curl --get 'https://PDS.example/xrpc/com.atproto.repo.getRecord' \
 - SSRの外部接続はHTTPS限定で、DNS解決後にループバック、private、link-local、CGNAT、予約アドレスを拒否します。リダイレクト先も再検査し、2回・1 MB・総10秒を上限にします。
 - レコード文字列はHTMLとして描画しません。成果物リンクは`https`と`doi`だけをリンク化します。
 - Phase 0にモデレーションはありません。不適切なAT-URIの描画を拒否できても、PDS上のレコードには影響しません。
-- RequesterがIssuerを兼ねるため、検証ページでは「自己発行」と表示します。
+- RequesterがIssuerを兼ねる場合、検証ページでは「依頼者発行」と表示します。これはRequesterとIssuerが同じという意味で、Contributor本人による自己授与ではありません。ShizukuはIssuerとsubjectが同じcredentialの発行を拒否します。
 - 称号は資格・学位・免許ではなく、貢献の真正性、発行者の信用、保有者の一意性を保証しません。
 - PLC directoryはPhase 0の信頼点です。PDSが停止していれば「確認できない」と表示し、「有効」へフォールバックしません。
 
