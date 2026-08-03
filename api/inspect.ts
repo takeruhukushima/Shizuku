@@ -1,5 +1,5 @@
 // MAGI
-import { inspectSubmission } from '../src/resolve/inspect.js'
+import { inspectBounty, inspectSubmission } from '../src/resolve/inspect.js'
 import { verifyCredential } from '../src/resolve/verify.js'
 
 type RequestLike = { query: Record<string, string | string[] | undefined> }
@@ -12,6 +12,10 @@ export default async function handler(request: RequestLike, response: ResponseLi
     const uri = one(request.query.uri)
     const kind = one(request.query.kind)
     if (!uri) throw new Error('uriが必要です')
+    if (kind === 'bounty') {
+      response.status(200).json(await inspectBounty(uri))
+      return
+    }
     if (kind === 'submission') {
       const requesterDid = one(request.query.requesterDid)
       if (!requesterDid) throw new Error('requesterDidが必要です')

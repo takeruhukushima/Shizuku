@@ -18,8 +18,25 @@ const busy = ref(false)
 const origin = window.location.origin
 const created = ref<{ kind: 'submission' | 'credential'; record: CreatedRecord; title: string }>()
 const mine = ref<Awaited<ReturnType<typeof listMine>>>()
+type BountyPreview = {
+  uri: string
+  cid: string
+  value: {
+    title: string
+    description: string
+    taskType: string
+    awardTitle: string
+    estimate?: string
+    sourceUris?: string[]
+    ethicsStatus: 'notApplicable' | 'approved' | 'exempt'
+    irbNumber?: string
+    closesAt?: string
+    createdAt: string
+  }
+}
+const submissionBounty = ref<BountyPreview>()
 const bounty = reactive({ title: '', description: '', taskType: 'extraction', awardTitle: '', estimate: '', sourceUris: '', ethicsStatus: 'notApplicable' as 'notApplicable' | 'approved' | 'exempt', irbNumber: '', accepted: false })
-const submission = reactive({ bountyUri: '', bountyCid: '', resultUri: '', resultHash: '', note: '' })
+const submission = reactive({ bountyUri: '', resultUri: '', resultHash: '', note: '' })
 const issue = reactive({ submissionUri: '', submissionCid: '', bountyUri: '', bountyCid: '', subject: '', awardTitle: '', statement: '' })
 const receive = reactive({ credentialUri: '', credentialCid: '', subject: '', evidenceWarningAccepted: false })
 const issueInspected = ref(false)
@@ -50,6 +67,29 @@ async function login() {
     await auth.signIn(handle.value)
     await refreshMine()
     await router.replace('/')
+  })
+}
+function resetSubmissionBounty() { submissionBounty.value = undefined }
+function taskTypeLabel(value: string) {
+  return ({ extraction: 'データ抽出', figureReading: '図表読解', reproduction: '再現性確認', annotation: 'アノテーション', translation: '翻訳', review: 'レビュー', other: 'その他' } as Record<string, string>)[value] ?? value
+}
+function ethicsLabel(value: BountyPreview['value']['ethicsStatus']) {
+  return ({ notApplicable: '対象外', approved: '承認済み', exempt: '免除' } as const)[value]
+}
+function safeExternalUri(value: string) { return /^(https:|doi:)/.test(value) ? value : undefined }
+async function loadSubmissionBounty() {
+  submissionBounty.value = undefined
+  await run(async () => {
+    const parsed = parseRecordInput(submission.bountyUri, 'app.shizuku.bounty', origin)
+    const uri = `at://${parsed.did}/${parsed.collection}/${parsed.rkey}`
+    const url = new URL('/api/inspect', origin)
+    url.searchParams.set('kind', 'bounty'); url.searchParams.set('uri', uri)
+    const response = await fetch(url)
+    const data = await response.json() as { error?: string; bounty?: BountyPreview }
+    if (!response.ok || !data.bounty) throw new Error(data.error ?? '依頼を確認できません')
+    submission.bountyUri = data.bounty.uri
+    submissionBounty.value = data.bounty
+    message.value = '依頼の内容とCIDをPDSから読み込みました'
   })
 }
 async function inspectIssue() {
@@ -138,9 +178,31 @@ onMounted(async () => {
       </section>
 
       <section v-else-if="route.path === '/submit'" class="panel form-panel page-panel">
-        <div class="panel-intro"><p class="eyebrow">STEP 2 · CONTRIBUTOR</p><h2>成果を提出する</h2><p>Requesterへの通知は自動では届きません。作成後に表示される共有文を必ず外部チャネルで送ってください。</p></div>
-        <form @submit.prevent="run(async () => { if (!auth.session.value) return; const parsed = parseRecordInput(submission.bountyUri, 'app.shizuku.bounty', origin); const record = await createSubmission(auth.session.value, { bounty: strong(`at://${parsed.did}/${parsed.collection}/${parsed.rkey}`, submission.bountyCid), resultUri: submission.resultUri, resultHash: submission.resultHash || undefined, note: submission.note || undefined }); created = { kind: 'submission', record, title: '科学タスク' }; await refreshMine() })">
-          <label>依頼のAT-URI / 共有URL<input v-model="submission.bountyUri" required></label><label>依頼のCID<input v-model="submission.bountyCid" required></label><label>成果物URL<input v-model="submission.resultUri" required placeholder="https://… または doi:…"></label><label>SHA-256（任意）<input v-model="submission.resultHash" pattern="[a-f0-9]{64}"></label><label>注記<textarea v-model="submission.note" maxlength="3000"></textarea></label><button :disabled="busy">成果を自分のPDSへ作成</button>
+        <div class="panel-intro"><p class="eyebrow">STEP 2 · CONTRIBUTOR</p><h2>依頼を確認して、成果を提出する</h2><p>先に受け取ったURLを読み込み、対象・条件・称号を確認します。CIDはPDSから自動取得するので手入力は不要です。</p></div>
+        <form @submit.prevent="run(async () => { if (!auth.session.value || !submissionBounty) throw new Error('先に依頼を読み込んでください'); const record = await createSubmission(auth.session.value, { bounty: strong(submissionBounty.uri, submissionBounty.cid), resultUri: submission.resultUri, resultHash: submission.resultHash || undefined, note: submission.note || undefined }); created = { kind: 'submission', record, title: submissionBounty.value.title }; await refreshMine() })">
+          <div class="request-loader">
+            <label for="submission-bounty">依頼のAT-URI / 共有URL<input id="submission-bounty" v-model="submission.bountyUri" required placeholder="at://… または http://…/b/…" @input="resetSubmissionBounty"></label>
+            <button type="button" class="secondary" :disabled="busy || !submission.bountyUri.trim()" @click="loadSubmissionBounty">依頼を読み込む</button>
+          </div>
+          <article v-if="submissionBounty" class="request-preview" aria-live="polite">
+            <header><div><p class="eyebrow">REQUEST LOADED</p><h3>{{ submissionBounty.value.title }}</h3></div><span class="verified-mark">PDSから取得</span></header>
+            <p class="request-description">{{ submissionBounty.value.description }}</p>
+            <dl>
+              <div><dt>タスク種別</dt><dd>{{ taskTypeLabel(submissionBounty.value.taskType) }}</dd></div>
+              <div><dt>予定する称号</dt><dd>{{ submissionBounty.value.awardTitle }}</dd></div>
+              <div><dt>倫理審査</dt><dd>{{ ethicsLabel(submissionBounty.value.ethicsStatus) }}<template v-if="submissionBounty.value.irbNumber"> · {{ submissionBounty.value.irbNumber }}</template></dd></div>
+              <div v-if="submissionBounty.value.estimate"><dt>作業量の目安</dt><dd>{{ submissionBounty.value.estimate }}</dd></div>
+              <div v-if="submissionBounty.value.closesAt"><dt>締切</dt><dd>{{ new Date(submissionBounty.value.closesAt).toLocaleString('ja-JP') }}</dd></div>
+            </dl>
+            <section v-if="submissionBounty.value.sourceUris?.length" class="source-list"><h4>対象・参照資料</h4><ul><li v-for="sourceUri in submissionBounty.value.sourceUris" :key="sourceUri"><a v-if="safeExternalUri(sourceUri)" :href="safeExternalUri(sourceUri)" target="_blank" rel="noopener noreferrer nofollow ugc">{{ sourceUri }}</a><code v-else>{{ sourceUri }}</code></li></ul></section>
+            <details><summary>レコード識別情報</summary><dl class="record-identity"><div><dt>AT-URI</dt><dd><code>{{ submissionBounty.uri }}</code></dd></div><div><dt>CID</dt><dd><code>{{ submissionBounty.cid }}</code></dd></div></dl></details>
+          </article>
+          <div v-else class="request-preview-empty" aria-live="polite"><strong>依頼の内容はここに表示されます</strong><p>URLを入力して「依頼を読み込む」を押してください。内容を確認するまで成果は提出できません。</p></div>
+          <fieldset class="submission-fields" :disabled="!submissionBounty">
+            <legend>成果の記録</legend>
+            <label>成果物URL<input v-model="submission.resultUri" required placeholder="https://… または doi:…"></label><label>SHA-256（任意）<input v-model="submission.resultHash" pattern="[a-f0-9]{64}"></label><label>注記<textarea v-model="submission.note" maxlength="3000" placeholder="実施内容や再現条件など、依頼者に伝える補足"></textarea></label><button :disabled="busy || !submissionBounty">成果を自分のPDSへ作成</button>
+          </fieldset>
+          <p class="handoff-note">作成後、Requesterへの通知は自動では届きません。表示される共有文を外部チャネルで送ってください。</p>
         </form>
       </section>
 

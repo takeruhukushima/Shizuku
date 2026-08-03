@@ -1,4 +1,5 @@
 // MAGI
+import * as Bounty from '../lexicons/app/shizuku/bounty.defs.js'
 import * as Submission from '../lexicons/app/shizuku/submission.defs.js'
 import { formatAtUri, parseAtUri } from './at-uri.js'
 import { getRecord } from './records.js'
@@ -9,6 +10,14 @@ function ref(value: unknown): StrongRef {
   const candidate = value as Record<string, unknown>
   if (typeof candidate.uri !== 'string' || typeof candidate.cid !== 'string') throw new Error('StrongRefが不正です')
   return { uri: candidate.uri, cid: candidate.cid }
+}
+
+export async function inspectBounty(uri: string) {
+  const parsed = parseAtUri(uri)
+  if (parsed.collection !== 'app.shizuku.bounty') throw new Error('bountyのAT-URIではありません')
+  const bounty = await getRecord(uri)
+  if (!Bounty.$safeValidate(bounty.value).success) throw new Error('bountyがLexiconに適合しません')
+  return { bounty: { uri: formatAtUri(parsed), cid: bounty.cid, value: bounty.value } }
 }
 
 export async function inspectSubmission(uri: string, requesterDid: string) {
