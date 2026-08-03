@@ -3,6 +3,7 @@ import { Client, type l } from '@atproto/lex'
 import type { OAuthSession } from '@atproto/oauth-client-browser'
 import * as Bounty from '../lexicons/app/shizuku/bounty.js'
 import * as Submission from '../lexicons/app/shizuku/submission.js'
+import * as SubmissionRef from '../lexicons/app/shizuku/submissionRef.js'
 import * as Credential from '../lexicons/app/shizuku/credential.js'
 import * as Revocation from '../lexicons/app/shizuku/revocation.js'
 import * as CredentialRef from '../lexicons/app/shizuku/credentialRef.js'
@@ -53,6 +54,7 @@ export async function createCredential(session: OAuthSession, input: {
 }): Promise<CreatedRecord> {
   const bountyOwner = parseAtUri(input.bounty.uri).did
   if (bountyOwner !== session.sub) throw new Error('自分の依頼に対してのみ称号を発行できます')
+  if (input.subject === session.sub) throw new Error('自分自身の提出に称号を発行することはできません')
   return clientFor(session).create(Credential.main, {
     subject: input.subject as l.DidString,
     awardTitle: input.awardTitle,
@@ -61,6 +63,18 @@ export async function createCredential(session: OAuthSession, input: {
     ...(input.statement ? { statement: input.statement } : {}),
     ...(input.expiresAt ? { expiresAt: input.expiresAt as l.DatetimeString } : {}),
     createdAt: timestamp(),
+  })
+}
+
+export async function saveSubmissionRef(session: OAuthSession, input: {
+  bounty: StrongRef; submission: StrongRef;
+}): Promise<CreatedRecord> {
+  if (parseAtUri(input.bounty.uri).did !== session.sub) throw new Error('自分の依頼への提出だけを受信箱に保存できます')
+  if (parseAtUri(input.submission.uri).did === session.sub) throw new Error('自分自身の提出は受信箱に保存できません')
+  return clientFor(session).create(SubmissionRef.main, {
+    bounty: input.bounty,
+    submission: input.submission,
+    receivedAt: timestamp(),
   })
 }
 
@@ -84,12 +98,13 @@ export async function receiveCredential(session: OAuthSession, credential: Stron
 
 export async function listMine(session: OAuthSession) {
   const client = clientFor(session)
-  const [bounties, submissions, credentials, refs] = await Promise.all([
+  const [bounties, submissions, submissionRefs, credentials, refs] = await Promise.all([
     client.list(Bounty.main, { repo: session.sub, limit: 50 }),
     client.list(Submission.main, { repo: session.sub, limit: 50 }),
+    client.list(SubmissionRef.main, { repo: session.sub, limit: 50 }),
     client.list(Credential.main, { repo: session.sub, limit: 50 }),
     client.list(CredentialRef.main, { repo: session.sub, limit: 50 }),
   ])
-  return { bounties: bounties.records, submissions: submissions.records, credentials: credentials.records, refs: refs.records }
+  return { bounties: bounties.records, submissions: submissions.records, submissionRefs: submissionRefs.records, credentials: credentials.records, refs: refs.records }
 }
 // /MAGI

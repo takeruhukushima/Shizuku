@@ -6,16 +6,27 @@ import { BrowserOAuthClient, type OAuthSession } from '@atproto/oauth-client-bro
 const session = shallowRef<OAuthSession>()
 const ready = ref(false)
 const error = ref('')
+const canWrite = ref(false)
 let client: BrowserOAuthClient | undefined
-const writeScope = [
-  'atproto',
+const requiredWriteScopes = [
   'repo:app.shizuku.bounty?action=create',
   'repo:app.shizuku.submission?action=create',
+  'repo:app.shizuku.submissionRef?action=create',
   'repo:app.shizuku.credential?action=create',
   'repo:app.shizuku.revocation?action=create',
   'repo:app.shizuku.credentialRef?action=create',
-].join(' ')
+] as const
+const writeScope = ['atproto', ...requiredWriteScopes].join(' ')
 const appPaths = ['/', '/request/new', '/submit', '/review', '/receive', '/records', '/revoke']
+
+export function missingWriteScopes(scope: string) {
+  const granted = new Set(scope.split(/\s+/).filter(Boolean))
+  if (granted.has('transition:generic') || granted.has('repo:*')) return []
+  return requiredWriteScopes.filter((required) => {
+    const collectionGrant = required.split('?')[0]
+    return !granted.has(required) && !granted.has(collectionGrant)
+  })
+}
 
 async function createClient() {
   const isLoopback = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname)
@@ -47,12 +58,21 @@ async function createClient() {
 }
 
 export function useAuth() {
+  async function applySession(next: OAuthSession | undefined) {
+    session.value = next
+    canWrite.value = false
+    if (!next) return
+    const token = await next.getTokenInfo()
+    const missing = missingWriteScopes(String(token.scope))
+    canWrite.value = missing.length === 0
+    if (missing.length) error.value = 'アプリの書き込み権限が更新されました。OAuth権限を更新してください。'
+  }
   async function init() {
     if (ready.value) return undefined
     try {
       client = await createClient()
       const result = await client.init()
-      session.value = result?.session
+      await applySession(result?.session)
       return result?.state ?? undefined
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : 'ログイン状態を復元できませんでした'
@@ -61,13 +81,18 @@ export function useAuth() {
   async function signIn(handle: string) {
     error.value = ''
     if (!client) client = await createClient()
-    session.value = await client.signIn(handle.trim(), { state: window.location.pathname, display: 'popup' })
+    const loginHint = handle.trim() || session.value?.sub
+    if (!loginHint) throw new Error('Blueskyハンドルを入力してください')
+    const next = await client.signIn(loginHint, { state: window.location.pathname, display: 'popup', scope: writeScope })
+    await applySession(next)
+    if (!canWrite.value) throw new Error('必要な書き込み権限を取得できませんでした')
   }
   async function signOut() {
     if (client && session.value) await client.revoke(session.value.sub)
     session.value = undefined
+    canWrite.value = false
     error.value = 'このブラウザのOAuthセッションを破棄しました。'
   }
-  return { session, did: computed(() => session.value?.sub), ready, error, init, signIn, signOut }
+  return { session, did: computed(() => session.value?.sub), canWrite, ready, error, init, signIn, signOut }
 }
 // /MAGI
