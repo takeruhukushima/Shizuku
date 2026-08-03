@@ -32,7 +32,7 @@ export type RecordState =
   | 'unavailable'
 
 export type EvidenceState = 'consistent' | 'inconsistent' | 'unavailable'
-export type IssuerState = 'trusted' | 'untrusted' | 'self-issued' | 'not-evaluated'
+export type IssuerState = 'trusted' | 'untrusted' | 'requester-issued' | 'not-evaluated'
 
 export type VerificationResult = {
   credentialUri: string

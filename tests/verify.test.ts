@@ -28,11 +28,11 @@ function fixture(uri: string) {
 describe('credential evidence verification', () => {
   beforeEach(() => { getRecord.mockReset(); getRecord.mockImplementation(async (uri: string) => fixture(uri)) })
 
-  it('keeps the three axes independent for a self-issued valid chain', async () => {
+  it('keeps the three axes independent for a requester-issued valid chain', async () => {
     const result = await verifyCredential(credentialUri)
     expect(result.recordState).toBe('valid')
     expect(result.evidenceState).toBe('consistent')
-    expect(result.issuerState).toBe('self-issued')
+    expect(result.issuerState).toBe('requester-issued')
   })
 
   it('does not report a missing submission as a consistent chain', async () => {

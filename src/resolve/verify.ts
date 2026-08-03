@@ -101,7 +101,7 @@ export async function verifyCredential(uri: string): Promise<VerificationResult>
       add(result, 'C2', resolved === parsed.did, 'ハンドルとDIDの相互解決')
     } else add(result, 'C2', false, 'ハンドルが見つかりません')
     const bountyOwner = bountyRef ? parseAtUri(bountyRef.uri).did : undefined
-    if (bountyOwner === parsed.did) result.issuerState = 'self-issued'
+    if (bountyOwner === parsed.did) result.issuerState = 'requester-issued'
     else result.issuerState = (policy.trustedIssuers as string[]).includes(parsed.did) ? 'trusted' : 'untrusted'
     add(result, 'C1-C3', true, result.issuerState)
   } catch {
