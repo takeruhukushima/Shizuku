@@ -9,6 +9,7 @@ Shizuku Phase 0 は、AT Protocol 上で科学貢献レコードを作成・受�
 
 - Lexicon 5種: `bounty` / `submission` / `credential` / `revocation` / `credentialRef`
 - Vue 3 SPA: OAuthログイン後、本人のPDSへ直接レコードを作成
+- 操作ページ: `/request/new` / `/submit` / `/review` / `/receive` / `/records` / `/revoke`
 - SSRページ: `/b` / `/s` / `/c` / `/u` をJavaScriptなしでも描画
 - 検証: レコード状態・証拠チェーン・発行者評価の三軸表示
 - データストア: なし。サーバーは取得結果をリクエストを越えて保持しない
@@ -26,6 +27,8 @@ Lexicon未公開の現時点では、「NSIDから第三者が独立にスキー
 5. Contributorが証拠チェーンを確認し、本人のPDSへ非権威的な`credentialRef`を保存する。
 
 自動通知はありません。知らない人の依頼を偶然見つける全体一覧もありません。`credentialRef`を保存しなくてもIssuer側のcredentialは有効で、検証できます。
+
+ログイン後の操作は一枚のタブ画面へ詰め込まず、役割と受け渡し方向ごとに独立したURLを持ちます。ブラウザの戻る・進む、ブックマーク、操作ページへの直接移動が可能です。
 
 ## 開発
 
