@@ -76,13 +76,15 @@ function requestPinned(url: URL, addresses: Awaited<ReturnType<typeof vettedAddr
   })
 }
 
-export async function safeJsonFetch<T>(input: string | URL, redirects = 0): Promise<{ status: number; json: T }> {
+export async function safeJsonFetch<T>(input: string | URL, redirects = 0, deadline = Date.now() + TOTAL_TIMEOUT_MS): Promise<{ status: number; json: T }> {
   const url = new URL(input)
   if (url.protocol !== 'https:') throw new Error('HTTPS以外の接続先を拒否しました')
   if (url.username || url.password) throw new Error('認証情報を含むURLを拒否しました')
   const addresses = await vettedAddresses(url.hostname)
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(new Error('総タイムアウトを超えました')), TOTAL_TIMEOUT_MS)
+  const remaining = deadline - Date.now()
+  if (remaining <= 0) throw new Error('総タイムアウトを超えました')
+  const timer = setTimeout(() => controller.abort(new Error('総タイムアウトを超えました')), remaining)
   try {
     const response = await requestPinned(url, addresses, controller.signal)
     if (response.status >= 300 && response.status < 400) {
@@ -90,7 +92,7 @@ export async function safeJsonFetch<T>(input: string | URL, redirects = 0): Prom
       const target = Array.isArray(location) ? location[0] : location
       if (!target) throw new Error('Locationのないリダイレクトです')
       if (redirects >= MAX_REDIRECTS) throw new Error('リダイレクト回数を超えました')
-      return safeJsonFetch<T>(new URL(target, url), redirects + 1)
+      return safeJsonFetch<T>(new URL(target, url), redirects + 1, deadline)
     }
     let json: T
     try { json = JSON.parse(Buffer.from(response.body).toString('utf8')) as T }

@@ -3,8 +3,12 @@ type RequestLike = { headers: { host?: string; 'x-forwarded-proto'?: string } }
 type ResponseLike = { status(code: number): ResponseLike; setHeader(name: string, value: string): void; json(body: unknown): void }
 
 export default function handler(request: RequestLike, response: ResponseLike) {
-  const protocol = request.headers['x-forwarded-proto'] === 'http' ? 'http' : 'https'
-  const origin = `${protocol}://${request.headers.host}`
+  const host = request.headers.host ?? ''
+  if (!/^[A-Za-z0-9.-]+(?::\d+)?$/.test(host)) {
+    response.status(400).json({ error: 'Invalid Host header' })
+    return
+  }
+  const origin = `https://${host}`
   const scope = [
     'atproto',
     'repo:app.shizuku.bounty?action=create',

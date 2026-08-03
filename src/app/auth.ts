@@ -49,9 +49,10 @@ export function useAuth() {
     if (!client) client = createClient()
     await client.signIn(handle.trim(), { state: window.location.pathname })
   }
-  function signOut() {
+  async function signOut() {
+    if (client && session.value) await client.revoke(session.value.sub)
     session.value = undefined
-    error.value = 'この端末上の表示をログアウトしました。PDS側の認可はアカウント設定から解除できます。'
+    error.value = 'このブラウザのOAuthセッションを破棄しました。'
   }
   return { session, did: computed(() => session.value?.sub), ready, error, init, signIn, signOut }
 }
