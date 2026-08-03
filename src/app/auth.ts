@@ -1,8 +1,9 @@
 // MAGI
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { BrowserOAuthClient, type OAuthSession } from '@atproto/oauth-client-browser'
 
-const session = ref<OAuthSession>()
+// OAuthSession uses JavaScript private fields and must not be wrapped in a Vue Proxy.
+const session = shallowRef<OAuthSession>()
 const ready = ref(false)
 const error = ref('')
 let client: BrowserOAuthClient | undefined
