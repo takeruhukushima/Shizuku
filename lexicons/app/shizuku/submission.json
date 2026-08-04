@@ -1,0 +1,21 @@
+{
+  "lexicon": 1,
+  "id": "app.shizuku.submission",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["bounty", "resultUri", "createdAt"],
+        "properties": {
+          "bounty": { "type": "ref", "ref": "com.atproto.repo.strongRef" },
+          "resultUri": { "type": "string", "format": "uri" },
+          "resultHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+          "note": { "type": "string", "maxLength": 3000 },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

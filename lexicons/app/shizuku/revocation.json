@@ -1,0 +1,20 @@
+{
+  "lexicon": 1,
+  "id": "app.shizuku.revocation",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["credential", "reason", "createdAt"],
+        "properties": {
+          "credential": { "type": "ref", "ref": "com.atproto.repo.strongRef" },
+          "reason": { "type": "string", "enum": ["misconduct", "requestedByRequester", "issuedInError", "expired", "other"] },
+          "note": { "type": "string", "maxLength": 2000 },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

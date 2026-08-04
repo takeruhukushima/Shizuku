@@ -1,0 +1,27 @@
+{
+  "lexicon": 1,
+  "id": "app.shizuku.bounty",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["title", "description", "taskType", "awardTitle", "ethicsStatus", "createdAt"],
+        "properties": {
+          "title": { "type": "string", "maxLength": 300, "maxGraphemes": 100 },
+          "description": { "type": "string", "maxLength": 6000, "maxGraphemes": 2000 },
+          "taskType": { "type": "string", "knownValues": ["extraction", "figureReading", "reproduction", "annotation", "translation", "review", "other"] },
+          "awardTitle": { "type": "string", "maxLength": 200 },
+          "estimate": { "type": "string", "maxLength": 100 },
+          "sourceUris": { "type": "array", "maxLength": 20, "items": { "type": "string", "format": "uri" } },
+          "ethicsStatus": { "type": "string", "enum": ["notApplicable", "approved", "exempt"] },
+          "irbNumber": { "type": "string", "maxLength": 100 },
+          "supersedes": { "type": "ref", "ref": "com.atproto.repo.strongRef" },
+          "closesAt": { "type": "string", "format": "datetime" },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

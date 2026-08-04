@@ -1,0 +1,20 @@
+{
+  "lexicon": 1,
+  "id": "app.shizuku.submissionRef",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A non-authoritative requester-side inbox pointer to a received submission.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["bounty", "submission", "receivedAt"],
+        "properties": {
+          "bounty": { "type": "ref", "ref": "com.atproto.repo.strongRef" },
+          "submission": { "type": "ref", "ref": "com.atproto.repo.strongRef" },
+          "receivedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}
