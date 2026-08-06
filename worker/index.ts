@@ -2,6 +2,7 @@
 import { renderPath } from '../src/ssr/render.js'
 import { inspectBounty, inspectSubmission } from '../src/resolve/inspect.js'
 import { verifyCredential } from '../src/resolve/verify.js'
+import { runIndexer } from './indexer.js'
 
 export interface Env {
   ASSETS: Fetcher
@@ -86,8 +87,8 @@ export default {
     return env.ASSETS.fetch(request)
   },
 
-  async scheduled(_event: ScheduledController, _env: Env, _ctx: ExecutionContext): Promise<void> {
-    // Phase B: drain Jetstream into D1. Wired in worker/indexer.ts.
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runIndexer(env))
   },
 }
 // /MAGI

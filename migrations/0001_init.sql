@@ -20,8 +20,10 @@ CREATE INDEX IF NOT EXISTS idx_bounties_created ON bounties(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_bounties_task ON bounties(task_type);
 
 -- Full-text search over title + description, kept in sync via triggers.
+-- trigram tokenizer gives substring matching that works for Japanese (CJK has no
+-- word spaces) and English alike. Queries need >= 3 characters to match.
 CREATE VIRTUAL TABLE IF NOT EXISTS bounties_fts USING fts5(
-  title, description, content='bounties', content_rowid='rowid'
+  title, description, content='bounties', content_rowid='rowid', tokenize='trigram'
 );
 CREATE TRIGGER IF NOT EXISTS bounties_ai AFTER INSERT ON bounties BEGIN
   INSERT INTO bounties_fts(rowid, title, description) VALUES (new.rowid, new.title, new.description);
