@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "dev:worker": "pnpm build && wrangler dev",
+    "dev:worker": "pnpm build && wrangler dev --ip 127.0.0.1 --port 8787",
     "build": "pnpm lex:build && vue-tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",

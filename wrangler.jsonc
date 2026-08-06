@@ -8,7 +8,12 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    // Run the Worker before serving assets. Without this, Cloudflare serves the
+    // SPA fallback (index.html) directly for browser navigations (Sec-Fetch-Mode:
+    // navigate), so the Worker's SSR routes (/requests, /b, /s, /c, /u) never run
+    // and the SPA router 404s. The Worker forwards non-SSR paths to env.ASSETS.
+    "run_worker_first": true
   },
   "d1_databases": [
     {
