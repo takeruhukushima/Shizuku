@@ -1,6 +1,6 @@
 <!-- MAGI -->
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { AtUriString, CidString } from '@atproto/lex'
@@ -12,13 +12,17 @@ import DocPage from './components/ui/DocPage.vue'
 import PropertyRow from './components/ui/PropertyRow.vue'
 import AutoTextarea from './components/ui/AutoTextarea.vue'
 import SettingsView from './views/SettingsView.vue'
+import { pushToast } from './useToast.js'
 
 const auth = useAuth()
 const route = useRoute()
 const router = useRouter()
 const handle = ref('')
 const lookup = ref('')
-const message = ref('')
+// Writable proxy so the many inline `message = '…'` assignments surface as toasts.
+const messageText = ref('')
+const message = computed({ get: () => messageText.value, set: (value: string) => { messageText.value = value; pushToast(value) } })
+watch(() => auth.error.value, (value) => { if (value) pushToast(value, 'error') })
 const busy = ref(false)
 const origin = window.location.origin
 const created = ref<{ kind: 'bounty' | 'submission' | 'credential'; record: CreatedRecord; title: string }>()
@@ -221,7 +225,6 @@ onMounted(async () => {
     </section>
 
     <aside v-if="route.path === '/' && !authed" class="notice"><strong>Lexiconは未公開です。</strong> 管理下ドメインが決まるまでは、第三者がNSIDから独立にスキーマを解決できるとは主張しません。</aside>
-    <p v-if="message || auth.error.value" class="flash" role="status">{{ message || auth.error.value }}</p>
 
     <section v-if="!auth.ready.value" class="login panel loading-panel" aria-live="polite"><div><p class="eyebrow">RESTORING SESSION</p><h2>接続を確認しています</h2></div></section>
     <section v-else-if="!auth.session.value || !auth.canWrite.value" class="login panel">

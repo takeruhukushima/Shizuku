@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
 import { useAuth } from '../auth.js'
+import { paletteOpen } from '../useCommandPalette.js'
 import Icon from './Icon.vue'
 
 defineProps<{ collapsed: boolean; activityCount: number; showCollapse: boolean }>()
@@ -34,6 +35,7 @@ const groups: { label: string; items: NavItem[] }[] = [
     </div>
 
     <nav v-if="auth.did.value && auth.canWrite.value" class="sidebar-nav" aria-label="メインナビゲーション">
+      <button type="button" class="cmdk-trigger" title="移動・検索 (⌘K)" @click="paletteOpen = true"><Icon name="search" /><span v-show="!collapsed">移動・検索</span><kbd v-show="!collapsed">⌘K</kbd></button>
       <div v-for="group in groups" :key="group.label" class="nav-group">
         <p v-show="!collapsed" class="nav-group-label">{{ group.label }}</p>
         <template v-for="item in group.items" :key="item.to">

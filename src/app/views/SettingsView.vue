@@ -6,6 +6,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import type { AtUriString, CidString } from '@atproto/lex'
 import { useAuth } from '../auth.js'
 import { deleteBounty, listMine, revokeCredential } from '../records.js'
+import { pushToast } from '../useToast.js'
 import { parseAtUri, parseRecordInput, sharePath } from '../../resolve/at-uri.js'
 import DocPage from '../components/ui/DocPage.vue'
 
@@ -16,7 +17,8 @@ const auth = useAuth()
 const route = useRoute()
 const origin = window.location.origin
 const busy = ref(false)
-const message = ref('')
+const messageText = ref('')
+const message = computed({ get: () => messageText.value, set: (value: string) => { messageText.value = value; pushToast(value) } })
 const tab = ref<Tab>((['records', 'inbox', 'verify', 'revoke'] as const).includes(route.query.tab as Tab) ? route.query.tab as Tab : 'records')
 
 const mine = ref<Awaited<ReturnType<typeof listMine>>>()
@@ -96,8 +98,6 @@ onMounted(async () => {
         {{ t.label }}<span v-if="t.id === 'inbox' && activityCount" class="nav-badge">{{ activityCount }}</span>
       </button>
     </div>
-
-    <p v-if="message" class="flash" role="status">{{ message }}</p>
 
     <!-- 記録 -->
     <div v-show="tab === 'records'">

@@ -5,6 +5,8 @@ import { useMediaQuery, useStorage } from '@vueuse/core'
 import { RouterLink, useRoute } from 'vue-router'
 import Sidebar from './Sidebar.vue'
 import Icon from './Icon.vue'
+import CommandPalette from './CommandPalette.vue'
+import Toaster from './ui/Toaster.vue'
 
 const props = defineProps<{ activityCount?: number; showSidebar?: boolean }>()
 const route = useRoute()
@@ -41,6 +43,9 @@ watch(() => route.fullPath, () => { drawerOpen.value = false })
         <p>One drop at a time.</p>
       </footer>
     </div>
+
+    <CommandPalette v-if="showSidebar" />
+    <Toaster />
   </div>
 </template>
 <!-- /MAGI -->

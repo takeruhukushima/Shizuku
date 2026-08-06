@@ -42,6 +42,12 @@ a { color: inherit; }
 .signout { justify-content: flex-start; }
 .sidebar.is-collapsed .signout { justify-content: center; }
 
+.cmdk-trigger { display: flex; align-items: center; gap: .55rem; width: 100%; margin-bottom: .5rem; padding: .5rem .6rem; border: 1px solid var(--border); border-radius: .6rem; background: var(--surface); color: var(--muted); font-size: .85rem; font-weight: 600; }
+.cmdk-trigger:hover { background: var(--surface-2); color: var(--teal); transform: none; }
+.cmdk-trigger .icon { flex: 0 0 auto; }
+.cmdk-trigger kbd { margin-left: auto; padding: .05rem .35rem; border: 1px solid var(--border); border-radius: .35rem; font-size: .7rem; font-family: var(--font-sans); color: var(--muted); }
+.sidebar.is-collapsed .cmdk-trigger { justify-content: center; padding: .55rem; }
+
 /* Mobile: sidebar becomes an off-canvas drawer */
 .mobile-topbar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: .5rem; padding: .55rem .9rem; border-bottom: 1px solid var(--border); background: rgba(245, 244, 236, .96); backdrop-filter: blur(14px); }
 .drawer-overlay { position: fixed; inset: 0; z-index: 20; background: rgba(3, 22, 21, .5); }
@@ -197,6 +203,25 @@ button.danger:hover { background: var(--danger-hover); }
 .handoff-content { position: fixed; z-index: 11; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(620px, calc(100% - 2rem)); max-height: calc(100vh - 2rem); overflow-y: auto; padding: clamp(1.4rem, 4vw, 2.5rem); border-radius: 1.25rem; background: var(--surface); display: grid; gap: .8rem; }
 .handoff-title { font: 2.2rem/1.05 var(--font-serif); margin: .3rem 0; }
 .secondary { background: var(--teal); }
+
+/* Toasts */
+.toast-viewport { position: fixed; z-index: 40; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .5rem; max-width: min(420px, calc(100% - 2rem)); }
+.toast { text-align: left; padding: .8rem 1rem; border-radius: .7rem; border: 0; background: var(--teal-900); color: #eef4f0; box-shadow: 0 12px 30px rgba(8, 44, 43, .28); font-size: .9rem; font-weight: 500; line-height: 1.5; cursor: pointer; animation: toast-in .18s ease; }
+.toast:hover { transform: none; }
+.toast.error { background: #7a2116; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Command palette (⌘K) */
+.cmdk-overlay { position: fixed; inset: 0; z-index: 30; background: rgba(3, 22, 21, .55); }
+.cmdk { position: fixed; z-index: 31; left: 50%; top: 15vh; transform: translateX(-50%); width: min(560px, calc(100% - 2rem)); background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; box-shadow: 0 30px 80px rgba(8, 44, 43, .3); overflow: hidden; }
+.cmdk-input { width: 100%; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 1rem 1.15rem; font-size: 1rem; background: transparent; }
+.cmdk-input:focus-visible { outline: 0; }
+.cmdk-list { list-style: none; margin: 0; padding: .4rem; max-height: 50vh; overflow-y: auto; }
+.cmdk-item { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; width: 100%; text-align: left; padding: .6rem .75rem; border-radius: .6rem; background: transparent; color: var(--ink); font-weight: 600; }
+.cmdk-item:hover, .cmdk-item:focus-visible { background: var(--surface-2); transform: none; }
+.cmdk-item small { color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
+.cmdk-item.accent { color: var(--teal); }
+.cmdk-empty { padding: .8rem .75rem; color: var(--muted); }
 footer { padding: 2rem clamp(1rem, 5vw, 5rem); display: flex; justify-content: space-between; gap: 2rem; background: var(--teal-900); color: #c9d9d2; font-size: .85rem; }
 @media (max-width: 1000px) { .action-card { grid-column: span 6; } }
 @media (max-width: 800px) { .hero { grid-template-columns: 1fr; padding-top: 4rem; }.hero h1, .hero > p, .lookup { grid-column: 1; grid-row: auto; }.login, .form-panel { grid-template-columns: 1fr; gap: 2rem; }.panel-intro { position: static; }.grid, .record-columns, .request-preview dl, .role-flow, .inbox-action { grid-template-columns: 1fr; }.role-flow > span { justify-self: center; transform: rotate(90deg); }.request-loader { grid-template-columns: 1fr; }.request-loader button { justify-self: start; }.action-card { grid-column: 1 / -1; min-height: 175px; } footer { flex-direction: column; } }
