@@ -1,0 +1,20 @@
+{
+  "lexicon": 1,
+  "id": "app.shizuku.application",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "A non-authoritative contributor-side signal of intent to work on a bounty.",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["bounty", "createdAt"],
+        "properties": {
+          "bounty": { "type": "ref", "ref": "com.atproto.repo.strongRef" },
+          "message": { "type": "string", "maxLength": 3000, "maxGraphemes": 1000 },
+          "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

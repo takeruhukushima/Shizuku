@@ -1,6 +1,6 @@
 // MAGI
 import { getRecord, listRecords, resolveHandle } from '../resolve/records.js'
-import { listBountySubmissions } from '../resolve/inspect.js'
+import { listBountySubmissions, verifyBountyApplication, verifyBountySubmission } from '../resolve/inspect.js'
 import { parseAtUri, sharePath } from '../resolve/at-uri.js'
 import { verifyCredential } from '../resolve/verify.js'
 import type { ResolvedRecord, VerificationResult } from '../resolve/types.js'
@@ -34,20 +34,48 @@ function pageError(title: string, error: unknown, status = '確認できませ�
   return layout(`${status}: ${title}`, detail, `<p class="eyebrow">SAFE FAILURE</p><h1>${escapeHtml(status)}</h1><div class="card bad"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(detail)}</p><p>到達不能や不明なエラーを「有効」として扱うことはありません。</p></div>`)
 }
 
-async function renderBounty(did: string, rkey: string) {
+function submissionCard(entry: { contributorDid?: string; submission?: { uri: string; value: Record<string, unknown> } }, saved: boolean): string {
+  const submission = entry.submission!
+  const resultUri = String(submission.value.resultUri ?? '成果物URLなし')
+  const note = String(submission.value.note ?? '注記なし')
+  const badge = saved ? '<span class="tag">受信箱に保存済み</span>' : ''
+  return `<article class="card submission-card"><p class="eyebrow">SUBMISSION</p><h3>${escapeHtml(resultUri)}</h3><p>${escapeHtml(note)}</p><p class="muted">Contributor: <code>${escapeHtml(entry.contributorDid)}</code> ${badge}</p><div class="actions"><a class="button" href="/s/${encodeURIComponent(entry.contributorDid!)}/${encodeURIComponent(parseAtUri(submission.uri).rkey)}">提出詳細を見る</a><a class="button secondary" href="/review?submission=${encodeURIComponent(submission.uri)}">この提出を審査する</a></div></article>`
+}
+
+async function renderBounty(did: string, rkey: string, deps: RenderDeps) {
   const record = await getRecord(`at://${did}/app.shizuku.bounty/${rkey}`)
   const title = value(record, 'title')
+
+  // Submissions: requester-saved (submissionRef) merged with index-discovered ones,
+  // every one re-verified live against the contributor's PDS before it is shown.
   let inbox = ''
   try {
-    const entries = await listBountySubmissions(record.uri, record.cid)
-    const consistent = entries.filter((entry) => entry.state === 'consistent' && entry.submission)
-    inbox = consistent.length
-      ? `<div class="records">${consistent.map((entry) => { const submission = entry.submission!; const resultUri = String(submission.value.resultUri ?? '成果物URLなし'); const note = String(submission.value.note ?? '注記なし'); return `<article class="card submission-card"><p class="eyebrow">RECEIVED SUBMISSION</p><h3>${escapeHtml(resultUri)}</h3><p>${escapeHtml(note)}</p><p class="muted">Contributor: <code>${escapeHtml(entry.contributorDid)}</code></p><div class="actions"><a class="button" href="/s/${encodeURIComponent(entry.contributorDid!)}/${encodeURIComponent(parseAtUri(submission.uri).rkey)}">提出詳細を見る</a><a class="button secondary" href="/review?submission=${encodeURIComponent(submission.uri)}">この提出を審査する</a></div></article>` }).join('')}</div>`
-      : '<div class="card"><p>受信済みの提出はまだありません。Contributorから届いた提出URLを審査画面で読み込み、受信箱へ保存するとここに表示されます。</p></div>'
+    const saved = (await listBountySubmissions(record.uri, record.cid)).filter((entry) => entry.state === 'consistent' && entry.submission)
+    const savedUris = new Set(saved.map((entry) => entry.submission!.uri))
+    const candidates = deps.indexedSubmissionUris ? await deps.indexedSubmissionUris(record.uri) : []
+    const discovered = (await Promise.all(candidates.filter((uri) => !savedUris.has(uri)).map((uri) => verifyBountySubmission(record.uri, record.cid, uri))))
+      .filter((entry) => entry.state === 'consistent' && entry.submission)
+    const cards = [...saved.map((entry) => submissionCard(entry, true)), ...discovered.map((entry) => submissionCard(entry, false))]
+    inbox = cards.length
+      ? `<div class="records">${cards.join('')}</div>`
+      : '<div class="card"><p>この依頼への提出はまだありません。</p></div>'
   } catch (error) {
-    inbox = `<div class="card bad"><p>受信済み提出を確認できませんでした: ${escapeHtml(error instanceof Error ? error.message : '取得失敗')}</p></div>`
+    inbox = `<div class="card bad"><p>提出を確認できませんでした: ${escapeHtml(error instanceof Error ? error.message : '取得失敗')}</p></div>`
   }
-  return layout(String(title), String(value(record, 'description')), `<p class="eyebrow">SCIENCE CONTRIBUTION TASK</p><h1>${escapeHtml(title)}</h1><p class="lede">${escapeHtml(value(record, 'description'))}</p><div class="card"><dl><dt>称号</dt><dd>${escapeHtml(value(record, 'awardTitle'))}</dd><dt>タスク種別</dt><dd>${escapeHtml(taskType(value(record, 'taskType')))}</dd><dt>倫理審査</dt><dd>${escapeHtml(value(record, 'ethicsStatus'))}</dd><dt>Requester</dt><dd><code>${escapeHtml(did)}</code></dd><dt>AT-URI</dt><dd><code>${escapeHtml(record.uri)}</code></dd><dt>CID</dt><dd><code>${escapeHtml(record.cid)}</code></dd></dl><div class="actions"><a class="button" href="/submit?bounty=${encodeURIComponent(record.uri)}">この依頼へ成果を提出する</a></div></div><section><p class="eyebrow">REQUESTER INBOX</p><h2>受信済みの提出</h2><p class="muted">Requesterが提出URLを受け取り、StrongRefを検証して自分のPDSへ保存したものです。ネットワーク上の全提出一覧ではありません。</p>${inbox}</section><p class="warning">このURLを知っている人だけが依頼へ到達できます。提出の通知は自動ではないため、作成後の共有URLをRequesterへ送ってください。</p>`)
+
+  // Applications: index-discovered signals of intent, re-verified live.
+  let applicantsBlock = ''
+  try {
+    const candidates = deps.indexedApplicationUris ? await deps.indexedApplicationUris(record.uri) : []
+    const applicants = (await Promise.all(candidates.map((uri) => verifyBountyApplication(record.uri, uri)))).filter((entry) => entry.state === 'consistent')
+    applicantsBlock = applicants.length
+      ? `<div class="records">${applicants.map((entry) => `<article class="card"><p class="muted">Applicant: <code>${escapeHtml(entry.applicantDid)}</code></p><p>${escapeHtml(entry.message ?? '（メッセージなし）')}</p></article>`).join('')}</div>`
+      : '<div class="card"><p>まだ応募はありません。</p></div>'
+  } catch (error) {
+    applicantsBlock = `<div class="card bad"><p>応募を確認できませんでした: ${escapeHtml(error instanceof Error ? error.message : '取得失敗')}</p></div>`
+  }
+
+  return layout(String(title), String(value(record, 'description')), `<p class="eyebrow">SCIENCE CONTRIBUTION TASK</p><h1>${escapeHtml(title)}</h1><p class="lede">${escapeHtml(value(record, 'description'))}</p><div class="card"><dl><dt>称号</dt><dd>${escapeHtml(value(record, 'awardTitle'))}</dd><dt>タスク種別</dt><dd>${escapeHtml(taskType(value(record, 'taskType')))}</dd><dt>倫理審査</dt><dd>${escapeHtml(value(record, 'ethicsStatus'))}</dd><dt>Requester</dt><dd><code>${escapeHtml(did)}</code></dd><dt>AT-URI</dt><dd><code>${escapeHtml(record.uri)}</code></dd><dt>CID</dt><dd><code>${escapeHtml(record.cid)}</code></dd></dl><div class="actions"><a class="button" href="/apply?bounty=${encodeURIComponent(record.uri)}">この依頼に応募する</a><a class="button secondary" href="/submit?bounty=${encodeURIComponent(record.uri)}">成果を提出する</a></div></div><section><p class="eyebrow">APPLICANTS</p><h2>応募</h2><p class="muted">この依頼を参照する応募を公開索引から収集し、各件をPDSから再検証しています。未審査です。</p>${applicantsBlock}</section><section><p class="eyebrow">SUBMISSIONS</p><h2>提出</h2><p class="muted">この依頼を参照する提出を公開索引から収集し、各件をPDSから再検証しています。未審査です。</p>${inbox}</section>`)
 }
 
 async function renderSubmission(did: string, rkey: string) {
@@ -118,6 +146,8 @@ export type BountyListItem = {
 export type SearchQuery = { q?: string; taskType?: string; status: 'open' | 'closed' | 'all'; limit: number; offset: number }
 export type RenderDeps = {
   searchBounties?(query: SearchQuery): Promise<{ items: BountyListItem[]; total: number }>
+  indexedSubmissionUris?(bountyUri: string): Promise<string[]>
+  indexedApplicationUris?(bountyUri: string): Promise<string[]>
 }
 
 const TASK_OPTIONS: Array<[string, string]> = [
@@ -176,7 +206,7 @@ export async function renderPath(pathname: string, deps: RenderDeps = {}): Promi
     const url = new URL(pathname, 'https://shizuku.invalid')
     const segments = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
     if (segments[0] === 'requests' && segments.length === 1) return { status: 200, html: await renderRequests(url, deps) }
-    if (segments[0] === 'b' && segments.length === 3) return { status: 200, html: await renderBounty(segments[1], segments[2]) }
+    if (segments[0] === 'b' && segments.length === 3) return { status: 200, html: await renderBounty(segments[1], segments[2], deps) }
     if (segments[0] === 's' && segments.length === 3) return { status: 200, html: await renderSubmission(segments[1], segments[2]) }
     if (segments[0] === 'c' && segments.length === 3) return { status: 200, html: await renderCredential(segments[1], segments[2]) }
     if (segments[0] === 'u' && segments.length === 2) return { status: 200, html: await renderUser(segments[1]) }

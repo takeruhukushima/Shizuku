@@ -3,7 +3,7 @@ import { renderPath, type RenderDeps } from '../src/ssr/render.js'
 import { inspectBounty, inspectSubmission } from '../src/resolve/inspect.js'
 import { verifyCredential } from '../src/resolve/verify.js'
 import { runIndexer } from './indexer.js'
-import { searchBounties } from './queries.js'
+import { indexedApplicationUris, indexedSubmissionUris, searchBounties } from './queries.js'
 
 export interface Env {
   ASSETS: Fetcher
@@ -21,6 +21,7 @@ const CLIENT_SCOPES = [
   'repo:app.shizuku.bounty?action=create',
   'repo:app.shizuku.submission?action=create',
   'repo:app.shizuku.submissionRef?action=create',
+  'repo:app.shizuku.application?action=create',
   'repo:app.shizuku.credential?action=create',
   'repo:app.shizuku.revocation?action=create',
   'repo:app.shizuku.credentialRef?action=create',
@@ -82,7 +83,11 @@ export default {
     if (path === '/client-metadata.json') return clientMetadata(url.origin)
     if (path === '/api/inspect') return handleInspect(url)
     if (path === '/requests' || RECORD_PAGE.test(path)) {
-      const deps: RenderDeps = { searchBounties: (query) => searchBounties(env.DB, query) }
+      const deps: RenderDeps = {
+        searchBounties: (query) => searchBounties(env.DB, query),
+        indexedSubmissionUris: (bountyUri) => indexedSubmissionUris(env.DB, bountyUri),
+        indexedApplicationUris: (bountyUri) => indexedApplicationUris(env.DB, bountyUri),
+      }
       const rendered = await renderPath(path + url.search, deps)
       return html(rendered.html, rendered.status)
     }

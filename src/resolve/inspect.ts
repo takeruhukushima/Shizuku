@@ -2,6 +2,7 @@
 import * as Bounty from '../lexicons/app/shizuku/bounty.defs.js'
 import * as Submission from '../lexicons/app/shizuku/submission.defs.js'
 import * as SubmissionRef from '../lexicons/app/shizuku/submissionRef.defs.js'
+import * as Application from '../lexicons/app/shizuku/application.defs.js'
 import { formatAtUri, parseAtUri } from './at-uri.js'
 import { getRecord, listRecords } from './records.js'
 import type { StrongRef } from './types.js'
@@ -61,6 +62,64 @@ export async function listBountySubmissions(bountyUri: string, bountyCid: string
       return { ...base, receivedAt, state: 'unavailable', detail: error instanceof Error ? error.message : '提出を取得できません' }
     }
   }))
+}
+
+// Verify a submission discovered from the index against a bounty. Unlike the
+// submissionRef path there is no requester-saved CID to compare; we require the
+// submission's own StrongRef to point at this exact bounty (uri + cid).
+export async function verifyBountySubmission(bountyUri: string, bountyCid: string, submissionUri: string): Promise<BountySubmissionEntry> {
+  const base = { refUri: submissionUri, state: 'inconsistent' as const, detail: '提出が不正です' }
+  let parsed
+  try { parsed = parseAtUri(submissionUri) } catch { return base }
+  if (parsed.collection !== 'app.shizuku.submission') return base
+  try {
+    const submission = await getRecord(submissionUri)
+    if (!Submission.$safeValidate(submission.value).success) return { ...base, detail: '提出がLexiconに適合しません' }
+    const submissionBounty = ref((submission.value as Record<string, unknown>).bounty)
+    if (submissionBounty.uri !== bountyUri || submissionBounty.cid !== bountyCid) return { ...base, detail: '提出がこの依頼を参照していません' }
+    return {
+      refUri: submissionUri,
+      state: 'consistent',
+      detail: '提出は依頼のStrongRefと整合しています',
+      contributorDid: parsed.did,
+      submission: { uri: submission.uri, cid: submission.cid, value: submission.value as Record<string, unknown> },
+    }
+  } catch (error) {
+    return { ...base, state: 'unavailable', detail: error instanceof Error ? error.message : '提出を取得できません' }
+  }
+}
+
+export type BountyApplicationEntry = {
+  uri: string
+  state: 'consistent' | 'inconsistent' | 'unavailable'
+  detail: string
+  applicantDid?: string
+  message?: string
+  createdAt?: string
+}
+
+// Verify an application discovered from the index against a bounty.
+export async function verifyBountyApplication(bountyUri: string, applicationUri: string): Promise<BountyApplicationEntry> {
+  const base = { uri: applicationUri, state: 'inconsistent' as const, detail: '応募が不正です' }
+  let parsed
+  try { parsed = parseAtUri(applicationUri) } catch { return base }
+  if (parsed.collection !== 'app.shizuku.application') return base
+  try {
+    const record = await getRecord(applicationUri)
+    if (!Application.$safeValidate(record.value).success) return { ...base, detail: '応募がLexiconに適合しません' }
+    const value = record.value as Record<string, unknown>
+    if (ref(value.bounty).uri !== bountyUri) return { ...base, detail: '別の依頼への応募です' }
+    return {
+      uri: applicationUri,
+      state: 'consistent',
+      detail: '応募は依頼を参照しています',
+      applicantDid: parsed.did,
+      message: typeof value.message === 'string' ? value.message : undefined,
+      createdAt: typeof value.createdAt === 'string' ? value.createdAt : undefined,
+    }
+  } catch (error) {
+    return { ...base, state: 'unavailable', detail: error instanceof Error ? error.message : '応募を取得できません' }
+  }
 }
 
 export async function inspectSubmission(uri: string, requesterDid: string) {

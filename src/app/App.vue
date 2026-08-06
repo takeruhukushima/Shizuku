@@ -5,7 +5,7 @@ import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRo
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { AtUriString, CidString } from '@atproto/lex'
 import { useAuth } from './auth.js'
-import { createBounty, createCredential, createSubmission, listMine, receiveCredential, revokeCredential, saveSubmissionRef, type CreatedRecord } from './records.js'
+import { createApplication, createBounty, createCredential, createSubmission, listMine, receiveCredential, revokeCredential, saveSubmissionRef, type CreatedRecord } from './records.js'
 import { parseAtUri, parseRecordInput, sharePath } from '../resolve/at-uri.js'
 
 const auth = useAuth()
@@ -42,6 +42,8 @@ type SubmissionPreview = {
 }
 const bounty = reactive({ title: '', description: '', taskType: 'extraction', awardTitle: '', estimate: '', sourceUris: '', ethicsStatus: 'notApplicable' as 'notApplicable' | 'approved' | 'exempt', irbNumber: '', accepted: false })
 const submission = reactive({ bountyUri: '', resultUri: '', resultHash: '', note: '' })
+const apply = reactive({ bountyUri: '', message: '' })
+const applyBounty = ref<BountyPreview>()
 const issue = reactive({ submissionUri: '', submissionCid: '', bountyUri: '', bountyCid: '', subject: '', awardTitle: '', statement: '' })
 const receive = reactive({ credentialUri: '', credentialCid: '', subject: '', evidenceWarningAccepted: false })
 const issueInspected = ref(false)
@@ -79,6 +81,7 @@ async function login() {
   })
 }
 function resetSubmissionBounty() { submissionBounty.value = undefined }
+function resetApplyBounty() { applyBounty.value = undefined }
 function resetIssue() { issueInspected.value = false; issuePreview.value = undefined; issueInboxSaved.value = false }
 function taskTypeLabel(value: string) {
   return ({ extraction: 'データ抽出', figureReading: '図表読解', reproduction: '再現性確認', annotation: 'アノテーション', translation: '翻訳', review: 'レビュー', other: 'その他' } as Record<string, string>)[value] ?? value
@@ -87,19 +90,32 @@ function ethicsLabel(value: BountyPreview['value']['ethicsStatus']) {
   return ({ notApplicable: '対象外', approved: '承認済み', exempt: '免除' } as const)[value]
 }
 function safeExternalUri(value: string) { return /^(https:|doi:)/.test(value) ? value : undefined }
+async function fetchBountyPreview(input: string): Promise<BountyPreview> {
+  const parsed = parseRecordInput(input, 'app.shizuku.bounty', origin)
+  const uri = `at://${parsed.did}/${parsed.collection}/${parsed.rkey}`
+  const url = new URL('/api/inspect', origin)
+  url.searchParams.set('kind', 'bounty'); url.searchParams.set('uri', uri)
+  const response = await fetch(url)
+  const data = await response.json() as { error?: string; bounty?: BountyPreview }
+  if (!response.ok || !data.bounty) throw new Error(data.error ?? '依頼を確認できません')
+  return data.bounty
+}
 async function loadSubmissionBounty() {
   submissionBounty.value = undefined
   await run(async () => {
-    const parsed = parseRecordInput(submission.bountyUri, 'app.shizuku.bounty', origin)
-    const uri = `at://${parsed.did}/${parsed.collection}/${parsed.rkey}`
-    const url = new URL('/api/inspect', origin)
-    url.searchParams.set('kind', 'bounty'); url.searchParams.set('uri', uri)
-    const response = await fetch(url)
-    const data = await response.json() as { error?: string; bounty?: BountyPreview }
-    if (!response.ok || !data.bounty) throw new Error(data.error ?? '依頼を確認できません')
-    submission.bountyUri = data.bounty.uri
-    submissionBounty.value = data.bounty
+    const bounty = await fetchBountyPreview(submission.bountyUri)
+    submission.bountyUri = bounty.uri
+    submissionBounty.value = bounty
     message.value = '依頼の内容とCIDをPDSから読み込みました'
+  })
+}
+async function loadApplyBounty() {
+  applyBounty.value = undefined
+  await run(async () => {
+    const bounty = await fetchBountyPreview(apply.bountyUri)
+    apply.bountyUri = bounty.uri
+    applyBounty.value = bounty
+    message.value = '依頼の内容を読み込みました'
   })
 }
 async function inspectIssue() {
@@ -150,6 +166,7 @@ async function inspectReceive() {
 async function loadRouteContext() {
   const bountyInput = typeof route.query.bounty === 'string' ? route.query.bounty : undefined
   if (route.path === '/submit' && bountyInput) { submission.bountyUri = bountyInput; await loadSubmissionBounty() }
+  if (route.path === '/apply' && bountyInput) { apply.bountyUri = bountyInput; await loadApplyBounty() }
   const submissionInput = typeof route.query.submission === 'string' ? route.query.submission : undefined
   if (route.path === '/review' && submissionInput) { issue.submissionUri = submissionInput; await inspectIssue() }
 }
@@ -167,7 +184,7 @@ onMounted(async () => {
   <header class="site-header">
     <RouterLink class="brand" to="/" aria-label="Shizuku ホーム"><span>雫</span> Shizuku</RouterLink>
     <nav v-if="auth.did.value && auth.canWrite.value" class="primary-nav" aria-label="メインナビゲーション">
-      <RouterLink to="/request/new">依頼</RouterLink><RouterLink to="/submit">提出</RouterLink><RouterLink to="/review">審査・発行</RouterLink><RouterLink to="/receive">受取</RouterLink><RouterLink to="/records">記録</RouterLink>
+      <a href="/requests">さがす</a><RouterLink to="/request/new">依頼</RouterLink><RouterLink to="/apply">応募</RouterLink><RouterLink to="/submit">提出</RouterLink><RouterLink to="/review">審査・発行</RouterLink><RouterLink to="/receive">受取</RouterLink><RouterLink to="/records">記録</RouterLink><RouterLink to="/inbox">受信</RouterLink>
     </nav>
     <div v-if="auth.did.value" class="identity"><code>{{ auth.did.value }}</code><button class="text-button" @click="auth.signOut">ログアウト</button></div>
   </header>
@@ -193,11 +210,14 @@ onMounted(async () => {
       <section v-if="route.path === '/'" class="workspace dashboard">
         <div class="dashboard-heading"><p class="eyebrow">YOUR PDS WORKSPACE</p><h2>次にすることを選ぶ</h2><p>役割と受け渡しの向きに沿って、操作を別々のページに分けました。</p></div>
         <div class="dashboard-grid">
-          <RouterLink class="action-card step-one" to="/request/new"><span>01 · Requester</span><strong>依頼を作る</strong><p>科学タスクを自分のPDSへ記録し、URLを告知します。</p></RouterLink>
-          <RouterLink class="action-card step-two" to="/submit"><span>02 · Contributor</span><strong>成果を提出</strong><p>依頼を受けて成果を記録し、RequesterへURLを送ります。</p></RouterLink>
-          <RouterLink class="action-card step-three" to="/review"><span>03 · Requester / Issuer</span><strong>提出を審査・発行</strong><p>受け取った提出を依頼の受信箱へ保存し、Contributorへ称号を発行します。</p></RouterLink>
-          <RouterLink class="action-card return-path" to="/receive"><span>Return path</span><strong>称号を受け取る</strong><p>証拠チェーンを確認し、自分の索引へ保存します。</p></RouterLink>
-          <RouterLink class="action-card quiet" to="/records"><span>Records</span><strong>自分の記録</strong><p>PDS上の依頼・提出・称号を確認します。</p></RouterLink>
+          <a class="action-card step-one" href="/requests"><span>Discover</span><strong>依頼をさがす</strong><p>公開索引から依頼を検索し、応募・提出する相手を見つけます。</p></a>
+          <RouterLink class="action-card step-two" to="/request/new"><span>Requester</span><strong>依頼を作る</strong><p>科学タスクを自分のPDSへ記録し、公開索引に載せます。</p></RouterLink>
+          <RouterLink class="action-card step-three" to="/apply"><span>Contributor</span><strong>依頼に応募</strong><p>担当したい依頼に応募し、依頼者の受信トレイへ届けます。</p></RouterLink>
+          <RouterLink class="action-card" to="/submit"><span>Contributor</span><strong>成果を提出</strong><p>依頼を受けて成果を記録し、公開索引と依頼者へ届けます。</p></RouterLink>
+          <RouterLink class="action-card" to="/review"><span>Requester / Issuer</span><strong>提出を審査・発行</strong><p>受け取った提出を確認し、Contributorへ称号を発行します。</p></RouterLink>
+          <RouterLink class="action-card return-path" to="/inbox"><span>Inbox</span><strong>受信トレイ</strong><p>自分の依頼への応募・提出、自分宛の称号をまとめて確認します。</p></RouterLink>
+          <RouterLink class="action-card" to="/receive"><span>Return path</span><strong>称号を受け取る</strong><p>証拠チェーンを確認し、自分の索引へ保存します。</p></RouterLink>
+          <RouterLink class="action-card quiet" to="/records"><span>Records</span><strong>自分の記録</strong><p>PDS上の依頼・提出・応募・称号を確認します。</p></RouterLink>
           <RouterLink class="action-card quiet" to="/revoke"><span>Current claim</span><strong>称号を取り消す</strong><p>削除せず、revocationを追記します。</p></RouterLink>
         </div>
       </section>
@@ -209,6 +229,27 @@ onMounted(async () => {
           <div class="grid"><label>タスク種別<select v-model="bounty.taskType"><option value="extraction">データ抽出</option><option value="figureReading">図表読解</option><option value="reproduction">再現性確認</option><option value="annotation">アノテーション</option><option value="translation">翻訳</option><option value="review">レビュー</option><option value="other">その他</option></select></label><label>称号名<input v-model="bounty.awardTitle" required maxlength="200"></label></div>
           <label>対象URI（1行1件）<textarea v-model="bounty.sourceUris" placeholder="https://doi.org/…"></textarea></label><div class="grid"><label>倫理審査<select v-model="bounty.ethicsStatus"><option value="notApplicable">対象外</option><option value="approved">承認済み</option><option value="exempt">免除</option></select></label><label v-if="bounty.ethicsStatus === 'approved'">IRB番号<input v-model="bounty.irbNumber" required></label></div>
           <label class="check"><input v-model="bounty.accepted" type="checkbox" required><span>非公開の患者単位データ、識別子、再識別可能な健康情報をレコードにも参照先にも含めません。公開済み論文の集計値等は対象外です。</span></label><button :disabled="busy">自分のPDSへ作成</button>
+        </form>
+      </section>
+
+      <section v-else-if="route.path === '/apply'" class="panel form-panel page-panel">
+        <div class="panel-intro"><p class="eyebrow">CONTRIBUTOR</p><h2>依頼に応募する</h2><p>依頼を読み込み、担当したい意思を記録します。応募は依頼者の受信トレイに数分以内に表示されます（自動通知の代わりです）。</p></div>
+        <form @submit.prevent="run(async () => { if (!auth.session.value || !applyBounty) throw new Error('先に依頼を読み込んでください'); await createApplication(auth.session.value, { bounty: strong(applyBounty.uri, applyBounty.cid), message: apply.message || undefined }); message = '応募をPDSに記録しました。依頼者の受信トレイに数分以内に表示されます。'; apply.message = ''; await refreshMine() })">
+          <div class="request-loader">
+            <label for="apply-bounty">依頼のAT-URI / 共有URL<input id="apply-bounty" v-model="apply.bountyUri" required placeholder="at://… または http://…/b/…" @input="resetApplyBounty"></label>
+            <button type="button" class="secondary" :disabled="busy || !apply.bountyUri.trim()" @click="loadApplyBounty">依頼を読み込む</button>
+          </div>
+          <article v-if="applyBounty" class="request-preview" aria-live="polite">
+            <header><div><p class="eyebrow">REQUEST LOADED</p><h3>{{ applyBounty.value.title }}</h3></div><span class="verified-mark">PDSから取得</span></header>
+            <p class="request-description">{{ applyBounty.value.description }}</p>
+            <dl><div><dt>タスク種別</dt><dd>{{ taskTypeLabel(applyBounty.value.taskType) }}</dd></div><div><dt>予定する称号</dt><dd>{{ applyBounty.value.awardTitle }}</dd></div></dl>
+          </article>
+          <div v-else class="request-preview-empty" aria-live="polite"><strong>依頼の内容はここに表示されます</strong><p>URLを入力して「依頼を読み込む」を押してください。</p></div>
+          <fieldset class="submission-fields" :disabled="!applyBounty">
+            <legend>応募メッセージ（任意）</legend>
+            <label>メッセージ<textarea v-model="apply.message" maxlength="3000" placeholder="実施計画や関連する経験など、依頼者に伝える内容"></textarea></label>
+            <button :disabled="busy || !applyBounty">この依頼に応募する</button>
+          </fieldset>
         </form>
       </section>
 
@@ -264,7 +305,7 @@ onMounted(async () => {
         </form>
       </section>
 
-      <section v-else-if="route.path === '/records'" class="panel page-panel"><div class="panel-intro"><p class="eyebrow">LIST RECORDS · MAX 50</p><h2>自分の記録</h2><p>外部DBは使わず、その都度あなたのPDSから列挙します。</p><button @click="run(refreshMine)">再読み込み</button></div><div class="record-columns"><section><h3>依頼</h3><a v-for="item in mine?.bounties" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.title : '不正なレコード' }}</a></section><section><h3>受信済みの提出</h3><RouterLink v-for="item in mine?.submissionRefs" :key="item.uri" :to="item.valid ? { path: '/review', query: { submission: item.value.submission.uri } } : '/records'">{{ item.valid ? item.value.submission.uri : '不正な受信参照' }}</RouterLink></section><section><h3>自分が提出した成果</h3><a v-for="item in mine?.submissions" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.uri }}</a></section><section><h3>発行した称号</h3><a v-for="item in mine?.credentials" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.awardTitle : '不正なレコード' }}</a></section><section><h3>受け取った称号ポインタ</h3><code v-for="item in mine?.refs" :key="item.uri">{{ item.uri }}</code></section></div></section>
+      <section v-else-if="route.path === '/records'" class="panel page-panel"><div class="panel-intro"><p class="eyebrow">LIST RECORDS · MAX 50</p><h2>自分の記録</h2><p>外部DBは使わず、その都度あなたのPDSから列挙します。</p><button @click="run(refreshMine)">再読み込み</button></div><div class="record-columns"><section><h3>依頼</h3><a v-for="item in mine?.bounties" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.title : '不正なレコード' }}</a></section><section><h3>受信済みの提出</h3><RouterLink v-for="item in mine?.submissionRefs" :key="item.uri" :to="item.valid ? { path: '/review', query: { submission: item.value.submission.uri } } : '/records'">{{ item.valid ? item.value.submission.uri : '不正な受信参照' }}</RouterLink></section><section><h3>自分の応募</h3><a v-for="item in mine?.applications" :key="item.uri" :href="item.valid ? sharePath(parseAtUri(item.value.bounty.uri)) : '#'">{{ item.valid ? item.value.bounty.uri : '不正な応募' }}</a></section><section><h3>自分が提出した成果</h3><a v-for="item in mine?.submissions" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.uri }}</a></section><section><h3>発行した称号</h3><a v-for="item in mine?.credentials" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.awardTitle : '不正なレコード' }}</a></section><section><h3>受け取った称号ポインタ</h3><code v-for="item in mine?.refs" :key="item.uri">{{ item.uri }}</code></section></div></section>
 
       <section v-else-if="route.path === '/revoke'" class="panel form-panel page-panel"><div class="panel-intro"><p class="eyebrow">CURRENT CLAIM</p><h2>称号を取り消す</h2><p>称号は削除・更新せず、同じrkeyのrevocationを追記します。</p></div><form @submit.prevent="run(async () => { if (!auth.session.value) return; const record = await revokeCredential(auth.session.value, { credential: strong(revoke.credentialUri, revoke.credentialCid), reason: revoke.reason, note: revoke.note || undefined }); message = `取り消しを記録しました: ${record.uri}` })"><label>称号AT-URI<input v-model="revoke.credentialUri" required></label><label>称号CID<input v-model="revoke.credentialCid" required></label><label>理由<select v-model="revoke.reason"><option value="misconduct">不正行為</option><option value="requestedByRequester">依頼者の要請</option><option value="issuedInError">誤発行</option><option value="expired">期限切れ</option><option value="other">その他</option></select></label><label>注記<textarea v-model="revoke.note"></textarea></label><button :disabled="busy">revocationを追記</button></form></section>
 
