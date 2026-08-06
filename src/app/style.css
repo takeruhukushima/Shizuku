@@ -76,6 +76,38 @@ a { color: inherit; }
 .action-card p { margin: .7rem 0 0; color: #5a6e6b; line-height: 1.55; }
 .action-card.step-one { background: #e8f1eb; }.action-card.step-two { background: #e7efed; }.action-card.step-three { background: #f5e5dc; }.action-card.return-path { border-style: dashed; }.action-card.quiet { min-height: 175px; background: transparent; }
 .page-panel { margin-top: clamp(2rem, 6vw, 5rem); }
+
+/* --- Notion-style document forms --- */
+.doc { width: min(760px, calc(100% - 2rem)); margin: clamp(2rem, 5vw, 4rem) auto 5rem; }
+.doc-head { margin-bottom: 1.25rem; }
+.doc-title { font: clamp(2.2rem, 4vw, 3.2rem)/1.05 var(--font-serif); letter-spacing: -.02em; margin: .4rem 0 .6rem; }
+.doc-lede { color: var(--muted); line-height: 1.7; max-width: 62ch; margin: 0; }
+.doc form { display: grid; gap: .3rem; }
+.doc-title-input { width: 100%; border: 0; background: transparent; padding: .2rem 0; font: clamp(2rem, 4vw, 3rem)/1.1 var(--font-serif); letter-spacing: -.02em; color: var(--ink); }
+.doc-title-input::placeholder { color: #b7c2bc; }
+.doc-title-input:focus-visible { outline: 0; }
+.doc-textarea { width: 100%; border: 0; background: transparent; padding: .3rem 0; resize: none; overflow: hidden; line-height: 1.75; color: var(--ink-soft); font-size: 1.02rem; min-height: 2rem; }
+.doc-textarea::placeholder { color: #b7c2bc; }
+.doc-textarea:focus-visible { outline: 0; }
+.doc-props { display: grid; gap: .1rem; margin: 1.25rem 0; padding: .4rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.prop { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr; align-items: center; gap: .35rem 1rem; padding: .2rem .35rem; border-radius: .5rem; font-weight: 500; }
+.prop:hover, .prop:focus-within { background: var(--surface-2); }
+.prop-label { color: var(--muted); font-size: .84rem; font-weight: 650; }
+.prop-control { min-width: 0; display: flex; }
+.prop-control > :is(input, select, textarea) { flex: 1; min-width: 0; }
+.prop-hint { grid-column: 2; color: #8a9b97; font-size: .76rem; }
+.prop-control :is(input, select) { border: 1px solid transparent; border-radius: .5rem; background: transparent; padding: .42rem .5rem; }
+.prop:hover .prop-control :is(input, select), .prop-control :is(input, select):focus { border-color: var(--border); background: #fff; }
+.doc-check { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: .7rem; margin: 1.25rem 0; padding: 1rem; border-radius: .75rem; background: var(--surface-2); font-weight: 500; line-height: 1.6; }
+.doc-check input { width: 1.15rem; margin-top: .15rem; }
+.doc-section-label { margin: 1.75rem 0 .4rem; font-size: .84rem; font-weight: 800; letter-spacing: .03em; color: var(--ink); }
+.doc-divider { border: 0; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+.doc-actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .6rem; margin-top: 1.5rem; padding: 1rem 0; background: linear-gradient(to top, var(--paper) 60%, rgba(245, 244, 236, 0)); }
+.doc-actions .hint { margin-right: auto; color: var(--muted); font-size: .82rem; max-width: 46ch; line-height: 1.5; }
+/* Soften the remaining bespoke form controls when inside a document page */
+.doc :is(input, select, textarea):not(.doc-title-input):not(.doc-textarea) { border: 1px solid var(--border); background: #fff; }
+.doc .submission-fields { border-color: var(--border); background: var(--surface); }
+.doc form > label, .doc fieldset > label, .doc .request-loader label { color: var(--muted); font-weight: 650; }
 .form-panel { display: grid; grid-template-columns: .75fr 1.25fr; gap: clamp(2rem, 6vw, 5rem); }
 .panel-intro { align-self: start; position: sticky; top: 1rem; }
 form { display: grid; gap: 1rem; }

@@ -8,6 +8,9 @@ import { useAuth } from './auth.js'
 import { createApplication, createBounty, createCredential, createSubmission, deleteBounty, listMine, receiveCredential, revokeCredential, saveSubmissionRef, type CreatedRecord } from './records.js'
 import { parseAtUri, parseRecordInput, sharePath } from '../resolve/at-uri.js'
 import AppShell from './components/AppShell.vue'
+import DocPage from './components/ui/DocPage.vue'
+import PropertyRow from './components/ui/PropertyRow.vue'
+import AutoTextarea from './components/ui/AutoTextarea.vue'
 
 const auth = useAuth()
 const route = useRoute()
@@ -244,18 +247,27 @@ onMounted(async () => {
         </div>
       </section>
 
-      <section v-else-if="route.path === '/request/new'" class="panel form-panel page-panel">
-        <div class="panel-intro"><p class="eyebrow">STEP 1 · REQUESTER</p><h2>科学タスクを記録する</h2><p>レコードは公開です。削除しても他者のコピーは回収できません。</p></div>
-        <form @submit.prevent="run(async () => { if (!auth.session.value || !bounty.accepted) throw new Error('公開データに関する同意が必要です'); const record = await createBounty(auth.session.value, { ...bounty, sourceUris: bounty.sourceUris.split('\n').map(v => v.trim()).filter(Boolean) }); created = { kind: 'bounty', record, title: bounty.title }; await refreshMine() })">
-          <label>依頼タイトル<input v-model="bounty.title" maxlength="300" required></label><label>説明<textarea v-model="bounty.description" maxlength="6000" required></textarea></label>
-          <div class="grid"><label>タスク種別<select v-model="bounty.taskType"><option value="extraction">データ抽出</option><option value="figureReading">図表読解</option><option value="reproduction">再現性確認</option><option value="annotation">アノテーション</option><option value="translation">翻訳</option><option value="review">レビュー</option><option value="other">その他</option></select></label><label>称号名<input v-model="bounty.awardTitle" required maxlength="200"></label></div>
-          <label>対象URI（1行1件）<textarea v-model="bounty.sourceUris" placeholder="https://doi.org/…"></textarea></label><div class="grid"><label>倫理審査<select v-model="bounty.ethicsStatus"><option value="notApplicable">対象外</option><option value="approved">承認済み</option><option value="exempt">免除</option></select></label><label v-if="bounty.ethicsStatus === 'approved'">IRB番号<input v-model="bounty.irbNumber" required></label></div>
-          <label class="check"><input v-model="bounty.accepted" type="checkbox" required><span>非公開の患者単位データ、識別子、再識別可能な健康情報をレコードにも参照先にも含めません。公開済み論文の集計値等は対象外です。</span></label><button :disabled="busy">自分のPDSへ作成</button>
-        </form>
+      <section v-else-if="route.path === '/request/new'">
+        <DocPage>
+          <template #header><p class="eyebrow">STEP 1 · REQUESTER</p><input v-model="bounty.title" class="doc-title-input" maxlength="300" required placeholder="無題の依頼"></template>
+          <form @submit.prevent="run(async () => { if (!auth.session.value || !bounty.accepted) throw new Error('公開データに関する同意が必要です'); const record = await createBounty(auth.session.value, { ...bounty, sourceUris: bounty.sourceUris.split('\n').map(v => v.trim()).filter(Boolean) }); created = { kind: 'bounty', record, title: bounty.title }; await refreshMine() })">
+            <AutoTextarea v-model="bounty.description" :maxlength="6000" required placeholder="依頼の内容を書く。対象データ、手順、期待する成果など。" />
+            <div class="doc-props">
+              <PropertyRow label="タスク種別"><select v-model="bounty.taskType"><option value="extraction">データ抽出</option><option value="figureReading">図表読解</option><option value="reproduction">再現性確認</option><option value="annotation">アノテーション</option><option value="translation">翻訳</option><option value="review">レビュー</option><option value="other">その他</option></select></PropertyRow>
+              <PropertyRow label="称号名"><input v-model="bounty.awardTitle" required maxlength="200" placeholder="例: 図表読解 貢献者"></PropertyRow>
+              <PropertyRow label="倫理審査"><select v-model="bounty.ethicsStatus"><option value="notApplicable">対象外</option><option value="approved">承認済み</option><option value="exempt">免除</option></select></PropertyRow>
+              <PropertyRow v-if="bounty.ethicsStatus === 'approved'" label="IRB番号"><input v-model="bounty.irbNumber" required></PropertyRow>
+            </div>
+            <p class="doc-section-label">対象・参照資料（1行1件）</p>
+            <AutoTextarea v-model="bounty.sourceUris" placeholder="https://doi.org/…" />
+            <label class="doc-check"><input v-model="bounty.accepted" type="checkbox" required><span>非公開の患者単位データ、識別子、再識別可能な健康情報をレコードにも参照先にも含めません。公開済み論文の集計値等は対象外です。</span></label>
+            <div class="doc-actions"><p class="hint">レコードは公開です。削除しても他者のコピーは回収できません。</p><button :disabled="busy">自分のPDSへ作成</button></div>
+          </form>
+        </DocPage>
       </section>
 
-      <section v-else-if="route.path === '/apply'" class="panel form-panel page-panel">
-        <div class="panel-intro"><p class="eyebrow">CONTRIBUTOR</p><h2>依頼に応募する</h2><p>依頼を読み込み、担当したい意思を記録します。応募は依頼者の受信トレイに数分以内に表示されます（自動通知の代わりです）。</p></div>
+      <section v-else-if="route.path === '/apply'">
+        <DocPage eyebrow="CONTRIBUTOR" title="依頼に応募する" lede="依頼を読み込み、担当したい意思を記録します。応募は依頼者の受信トレイに数分以内に表示されます（自動通知の代わりです）。">
         <form @submit.prevent="run(async () => { if (!auth.session.value || !applyBounty) throw new Error('先に依頼を読み込んでください'); await createApplication(auth.session.value, { bounty: strong(applyBounty.uri, applyBounty.cid), message: apply.message || undefined }); message = '応募をPDSに記録しました。依頼者の受信トレイに数分以内に表示されます。'; apply.message = ''; await refreshMine() })">
           <div class="request-loader">
             <label for="apply-bounty">依頼のAT-URI / 共有URL<input id="apply-bounty" v-model="apply.bountyUri" required placeholder="at://… または http://…/b/…" @input="resetApplyBounty"></label>
@@ -273,10 +285,11 @@ onMounted(async () => {
             <button :disabled="busy || !applyBounty">この依頼に応募する</button>
           </fieldset>
         </form>
+        </DocPage>
       </section>
 
-      <section v-else-if="route.path === '/submit'" class="panel form-panel page-panel">
-        <div class="panel-intro"><p class="eyebrow">STEP 2 · CONTRIBUTOR</p><h2>依頼を確認して、成果を提出する</h2><p>先に受け取ったURLを読み込み、対象・条件・称号を確認します。CIDはPDSから自動取得するので手入力は不要です。</p></div>
+      <section v-else-if="route.path === '/submit'">
+        <DocPage eyebrow="STEP 2 · CONTRIBUTOR" title="依頼を確認して、成果を提出する" lede="先に受け取ったURLを読み込み、対象・条件・称号を確認します。CIDはPDSから自動取得するので手入力は不要です。">
         <form @submit.prevent="run(async () => { if (!auth.session.value || !submissionBounty) throw new Error('先に依頼を読み込んでください'); const record = await createSubmission(auth.session.value, { bounty: strong(submissionBounty.uri, submissionBounty.cid), resultUri: submission.resultUri, resultHash: submission.resultHash || undefined, note: submission.note || undefined }); created = { kind: 'submission', record, title: submissionBounty.value.title }; await refreshMine() })">
           <div class="request-loader">
             <label for="submission-bounty">依頼のAT-URI / 共有URL<input id="submission-bounty" v-model="submission.bountyUri" required placeholder="at://… または http://…/b/…" @input="resetSubmissionBounty"></label>
@@ -302,10 +315,11 @@ onMounted(async () => {
           </fieldset>
           <p class="handoff-note">作成後、Requesterへの通知は自動では届きません。表示される共有文を外部チャネルで送ってください。</p>
         </form>
+        </DocPage>
       </section>
 
-      <section v-else-if="route.path === '/review'" class="panel form-panel page-panel">
-        <div class="panel-intro"><p class="eyebrow">STEP 3 · REQUESTER / ISSUER</p><h2>提出を審査して、Contributorへ発行</h2><p>発行者はログイン中のRequester、称号を受け取るsubjectは提出した別アカウントです。自分自身への授与はできません。</p></div>
+      <section v-else-if="route.path === '/review'">
+        <DocPage eyebrow="STEP 3 · REQUESTER / ISSUER" title="提出を審査して、Contributorへ発行" lede="発行者はログイン中のRequester、称号を受け取るsubjectは提出した別アカウントです。自分自身への授与はできません。">
         <form @submit.prevent="run(async () => { if (!auth.session.value) return; if (!issueInspected) throw new Error('先に成果を読み込んでStrongRefを確認してください'); const s = parseRecordInput(issue.submissionUri, 'app.shizuku.submission', origin); const b = parseRecordInput(issue.bountyUri, 'app.shizuku.bounty', origin); if (b.did !== auth.did.value) throw new Error('他人の依頼への提出は承認できません'); const record = await createCredential(auth.session.value, { subject: issue.subject, awardTitle: issue.awardTitle, submission: strong(`at://${s.did}/${s.collection}/${s.rkey}`, issue.submissionCid), bounty: strong(`at://${b.did}/${b.collection}/${b.rkey}`, issue.bountyCid), statement: issue.statement || undefined }); created = { kind: 'credential', record, title: issue.awardTitle }; await refreshMine() })">
           <div class="request-loader"><label for="issue-submission">提出のAT-URI / 共有URL<input id="issue-submission" v-model="issue.submissionUri" required placeholder="at://… または http://…/s/…" @input="resetIssue"></label><button type="button" class="secondary" :disabled="busy || !issue.submissionUri.trim()" @click="inspectIssue">提出を読み込む</button></div>
           <article v-if="issuePreview" class="review-preview" aria-live="polite">
@@ -318,13 +332,15 @@ onMounted(async () => {
           <div v-else class="request-preview-empty"><strong>提出内容はここに表示されます</strong><p>Contributorから届いたURL、または依頼詳細の「この提出を審査する」から読み込んでください。</p></div>
           <fieldset class="submission-fields" :disabled="!issueInspected"><legend>称号を発行する</legend><label>称号名<input v-model="issue.awardTitle" required></label><label>発行根拠<textarea v-model="issue.statement" placeholder="どの成果をどの基準で承認したか"></textarea></label><button :disabled="busy || !issueInspected">このContributorへ称号を発行</button></fieldset>
         </form>
+        </DocPage>
       </section>
 
-      <section v-else-if="route.path === '/receive'" class="panel form-panel page-panel">
-        <div class="panel-intro"><p class="eyebrow">RETURN PATH · CONTRIBUTOR</p><h2>称号を受け取る</h2><p>credentialRefは自分の一覧用ポインタで、称号の実体でも権威でもありません。未保存でも称号自体は検証できます。</p></div>
+      <section v-else-if="route.path === '/receive'">
+        <DocPage eyebrow="RETURN PATH · CONTRIBUTOR" title="称号を受け取る" lede="credentialRefは自分の一覧用ポインタで、称号の実体でも権威でもありません。未保存でも称号自体は検証できます。">
         <form @submit.prevent="run(async () => { if (!auth.session.value) return; const c = parseRecordInput(receive.credentialUri, 'app.shizuku.credential', origin); if (!receiveEvidence) throw new Error('先に称号を検証してください'); if (receiveEvidence !== 'consistent' && !receive.evidenceWarningAccepted) throw new Error('警告を確認して保存判断を選択してください'); const record = await receiveCredential(auth.session.value, strong(`at://${c.did}/${c.collection}/${c.rkey}`, receive.credentialCid), receive.subject); message = `称号ポインタを保存しました: ${record.uri}`; await refreshMine() })">
           <label>称号のAT-URI / 共有URL<input v-model="receive.credentialUri" required @input="receiveEvidence = undefined"></label><label>称号のCID<input v-model="receive.credentialCid" readonly required></label><button type="button" class="secondary" @click="inspectReceive">証拠チェーンを検証</button><p v-if="receiveEvidence" class="notice">証拠チェーン: {{ receiveEvidence === 'consistent' ? '整合' : receiveEvidence === 'inconsistent' ? '不整合' : '取得できない' }}</p><label>称号のsubject DID<input v-model="receive.subject" readonly required></label><label v-if="receiveEvidence && receiveEvidence !== 'consistent'" class="check"><input v-model="receive.evidenceWarningAccepted" type="checkbox"><span>証拠チェーンの警告を確認しました。それでも自分の判断で索引へ保存します。</span></label><button :disabled="busy || !receiveEvidence">credentialRefを自分のPDSへ保存</button>
         </form>
+        </DocPage>
       </section>
 
       <section v-else-if="route.path === '/records'" class="panel page-panel"><div class="panel-intro"><p class="eyebrow">LIST RECORDS · MAX 50</p><h2>自分の記録</h2><p>外部DBは使わず、その都度あなたのPDSから列挙します。</p><button @click="run(refreshMine)">再読み込み</button></div><div class="record-columns"><section><h3>依頼</h3><div v-for="item in mine?.bounties" :key="item.uri" class="record-row"><a :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.title : '不正なレコード' }}</a><button type="button" class="text-button danger" @click="askCancelBounty(item.uri, item.valid ? item.value.title : '(無題)')">取り消す</button></div></section><section><h3>受信済みの提出</h3><RouterLink v-for="item in mine?.submissionRefs" :key="item.uri" :to="item.valid ? { path: '/review', query: { submission: item.value.submission.uri } } : '/records'">{{ item.valid ? item.value.submission.uri : '不正な受信参照' }}</RouterLink></section><section><h3>自分の応募</h3><a v-for="item in mine?.applications" :key="item.uri" :href="item.valid ? sharePath(parseAtUri(item.value.bounty.uri)) : '#'">{{ item.valid ? item.value.bounty.uri : '不正な応募' }}</a></section><section><h3>自分が提出した成果</h3><a v-for="item in mine?.submissions" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.uri }}</a></section><section><h3>発行した称号</h3><a v-for="item in mine?.credentials" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.awardTitle : '不正なレコード' }}</a></section><section><h3>受け取った称号ポインタ</h3><code v-for="item in mine?.refs" :key="item.uri">{{ item.uri }}</code></section></div></section>
@@ -339,7 +355,7 @@ onMounted(async () => {
         <p class="handoff-note">この一覧は未審査の索引データです。応募・提出・称号の正当性は各詳細ページで確認してください。</p>
       </section>
 
-      <section v-else-if="route.path === '/revoke'" class="panel form-panel page-panel"><div class="panel-intro"><p class="eyebrow">CURRENT CLAIM</p><h2>称号を取り消す</h2><p>称号は削除・更新せず、同じrkeyのrevocationを追記します。</p></div><form @submit.prevent="run(async () => { if (!auth.session.value) return; const record = await revokeCredential(auth.session.value, { credential: strong(revoke.credentialUri, revoke.credentialCid), reason: revoke.reason, note: revoke.note || undefined }); message = `取り消しを記録しました: ${record.uri}` })"><label>称号AT-URI<input v-model="revoke.credentialUri" required></label><label>称号CID<input v-model="revoke.credentialCid" required></label><label>理由<select v-model="revoke.reason"><option value="misconduct">不正行為</option><option value="requestedByRequester">依頼者の要請</option><option value="issuedInError">誤発行</option><option value="expired">期限切れ</option><option value="other">その他</option></select></label><label>注記<textarea v-model="revoke.note"></textarea></label><button :disabled="busy">revocationを追記</button></form></section>
+      <section v-else-if="route.path === '/revoke'"><DocPage eyebrow="CURRENT CLAIM" title="称号を取り消す" lede="称号は削除・更新せず、同じrkeyのrevocationを追記します。"><form @submit.prevent="run(async () => { if (!auth.session.value) return; const record = await revokeCredential(auth.session.value, { credential: strong(revoke.credentialUri, revoke.credentialCid), reason: revoke.reason, note: revoke.note || undefined }); message = `取り消しを記録しました: ${record.uri}` })"><label>称号AT-URI<input v-model="revoke.credentialUri" required></label><label>称号CID<input v-model="revoke.credentialCid" required></label><label>理由<select v-model="revoke.reason"><option value="misconduct">不正行為</option><option value="requestedByRequester">依頼者の要請</option><option value="issuedInError">誤発行</option><option value="expired">期限切れ</option><option value="other">その他</option></select></label><label>注記<textarea v-model="revoke.note"></textarea></label><button :disabled="busy">revocationを追記</button></form></DocPage></section>
 
       <section v-else class="panel page-panel"><p class="eyebrow">404</p><h2>ページが見つかりません</h2><RouterLink to="/">ワークスペースへ戻る</RouterLink></section>
     </template>
