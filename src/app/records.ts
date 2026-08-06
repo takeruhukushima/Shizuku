@@ -103,6 +103,13 @@ export async function revokeCredential(session: OAuthSession, input: {
   }, { rkey: parsed.rkey })
 }
 
+export async function deleteBounty(session: OAuthSession, rkey: string): Promise<void> {
+  // 依頼（bounty）の取り消しは自分のPDSから当該レコードを削除する。
+  // 称号のような追記型revocationは持たない（依頼にはrevocation lexiconが無い）。
+  // 既に共有済みのURLや他者のコピーは回収できない点はUI側で明示する。
+  await clientFor(session).delete(Bounty.main, { rkey })
+}
+
 export async function receiveCredential(session: OAuthSession, credential: StrongRef, subject: string): Promise<CreatedRecord> {
   if (subject !== session.sub) throw new Error('この称号のsubjectはログイン中のDIDではありません')
   return clientFor(session).create(CredentialRef.main, { credential, createdAt: timestamp() })

@@ -18,7 +18,7 @@ const requiredWriteScopes = [
   'repo:app.shizuku.credentialRef?action=create',
 ] as const
 const writeScope = ['atproto', ...requiredWriteScopes].join(' ')
-const appPaths = ['/', '/request/new', '/submit', '/apply', '/review', '/receive', '/records', '/revoke', '/inbox']
+const appPaths = ['/', '/request/new', '/submit', '/apply', '/review', '/receive', '/settings', '/records', '/revoke', '/inbox']
 
 export function missingWriteScopes(scope: string) {
   const granted = new Set(scope.split(/\s+/).filter(Boolean))
