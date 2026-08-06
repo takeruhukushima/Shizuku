@@ -4,15 +4,24 @@
   "private": true,
   "packageManager": "pnpm@10.29.3",
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "pnpm lex:build && vue-tsc -b && vite build && vite build --ssr src/ssr/entry.ts --outDir dist/server",
+    "dev:worker": "pnpm build && wrangler dev",
+    "build": "pnpm lex:build && vue-tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "vue-tsc -b",
-    "lex:build": "lex build --override"
+    "lex:build": "lex build --override",
+    "deploy": "pnpm build && wrangler deploy",
+    "d1:migrate:local": "wrangler d1 migrations apply shizuku --local",
+    "d1:migrate": "wrangler d1 migrations apply shizuku --remote"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild", "workerd"]
   },
   "dependencies": {
     "@atproto/lex": "^0.3.2",
@@ -23,12 +32,14 @@
     "vue-router": "^4.5.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260804.1",
     "@types/node": "^24.1.0",
     "@vitejs/plugin-vue": "^6.0.1",
     "@vue/server-renderer": "^3.5.18",
     "typescript": "^5.9.2",
     "vite": "^8.2.0",
     "vitest": "^4.1.10",
-    "vue-tsc": "^3.0.4"
+    "vue-tsc": "^3.0.4",
+    "wrangler": "^4.119.0"
   }
 }
