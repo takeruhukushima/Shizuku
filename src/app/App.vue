@@ -5,7 +5,7 @@ import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRo
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { AtUriString, CidString } from '@atproto/lex'
 import { useAuth } from './auth.js'
-import { createApplication, createBounty, createCredential, createSubmission, listMine, receiveCredential, revokeCredential, saveSubmissionRef, type CreatedRecord } from './records.js'
+import { createApplication, createBounty, createCredential, createSubmission, deleteBounty, listMine, receiveCredential, revokeCredential, saveSubmissionRef, type CreatedRecord } from './records.js'
 import { parseAtUri, parseRecordInput, sharePath } from '../resolve/at-uri.js'
 
 const auth = useAuth()
@@ -17,6 +17,7 @@ const message = ref('')
 const busy = ref(false)
 const origin = window.location.origin
 const created = ref<{ kind: 'bounty' | 'submission' | 'credential'; record: CreatedRecord; title: string }>()
+const cancelTarget = ref<{ rkey: string; title: string }>()
 const mine = ref<Awaited<ReturnType<typeof listMine>>>()
 type ActivityItem = { uri: string; actorDid: string; bountyUri?: string; bountyTitle?: string; awardTitle?: string; createdAt: string | null }
 type Activity = { applications: ActivityItem[]; submissions: ActivityItem[]; credentials: ActivityItem[] }
@@ -77,6 +78,17 @@ function openRecord() {
   } catch (error) { message.value = error instanceof Error ? error.message : '入力を確認してください' }
 }
 async function refreshMine() { if (auth.session.value) mine.value = await listMine(auth.session.value) }
+function askCancelBounty(uri: string, title: string) { cancelTarget.value = { rkey: parseAtUri(uri).rkey, title } }
+async function confirmCancelBounty() {
+  if (!auth.session.value || !cancelTarget.value) return
+  const target = cancelTarget.value
+  await run(async () => {
+    await deleteBounty(auth.session.value!, target.rkey)
+    cancelTarget.value = undefined
+    await refreshMine()
+    message.value = '依頼を取り消しました。自分のPDSから削除しましたが、共有済みのURLや他者のコピーは回収できません。'
+  })
+}
 async function refreshActivity() {
   if (!auth.did.value) return
   try {
@@ -320,7 +332,7 @@ onMounted(async () => {
         </form>
       </section>
 
-      <section v-else-if="route.path === '/records'" class="panel page-panel"><div class="panel-intro"><p class="eyebrow">LIST RECORDS · MAX 50</p><h2>自分の記録</h2><p>外部DBは使わず、その都度あなたのPDSから列挙します。</p><button @click="run(refreshMine)">再読み込み</button></div><div class="record-columns"><section><h3>依頼</h3><a v-for="item in mine?.bounties" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.title : '不正なレコード' }}</a></section><section><h3>受信済みの提出</h3><RouterLink v-for="item in mine?.submissionRefs" :key="item.uri" :to="item.valid ? { path: '/review', query: { submission: item.value.submission.uri } } : '/records'">{{ item.valid ? item.value.submission.uri : '不正な受信参照' }}</RouterLink></section><section><h3>自分の応募</h3><a v-for="item in mine?.applications" :key="item.uri" :href="item.valid ? sharePath(parseAtUri(item.value.bounty.uri)) : '#'">{{ item.valid ? item.value.bounty.uri : '不正な応募' }}</a></section><section><h3>自分が提出した成果</h3><a v-for="item in mine?.submissions" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.uri }}</a></section><section><h3>発行した称号</h3><a v-for="item in mine?.credentials" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.awardTitle : '不正なレコード' }}</a></section><section><h3>受け取った称号ポインタ</h3><code v-for="item in mine?.refs" :key="item.uri">{{ item.uri }}</code></section></div></section>
+      <section v-else-if="route.path === '/records'" class="panel page-panel"><div class="panel-intro"><p class="eyebrow">LIST RECORDS · MAX 50</p><h2>自分の記録</h2><p>外部DBは使わず、その都度あなたのPDSから列挙します。</p><button @click="run(refreshMine)">再読み込み</button></div><div class="record-columns"><section><h3>依頼</h3><div v-for="item in mine?.bounties" :key="item.uri" class="record-row"><a :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.title : '不正なレコード' }}</a><button type="button" class="text-button danger" @click="askCancelBounty(item.uri, item.valid ? item.value.title : '(無題)')">取り消す</button></div></section><section><h3>受信済みの提出</h3><RouterLink v-for="item in mine?.submissionRefs" :key="item.uri" :to="item.valid ? { path: '/review', query: { submission: item.value.submission.uri } } : '/records'">{{ item.valid ? item.value.submission.uri : '不正な受信参照' }}</RouterLink></section><section><h3>自分の応募</h3><a v-for="item in mine?.applications" :key="item.uri" :href="item.valid ? sharePath(parseAtUri(item.value.bounty.uri)) : '#'">{{ item.valid ? item.value.bounty.uri : '不正な応募' }}</a></section><section><h3>自分が提出した成果</h3><a v-for="item in mine?.submissions" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.uri }}</a></section><section><h3>発行した称号</h3><a v-for="item in mine?.credentials" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.awardTitle : '不正なレコード' }}</a></section><section><h3>受け取った称号ポインタ</h3><code v-for="item in mine?.refs" :key="item.uri">{{ item.uri }}</code></section></div></section>
 
       <section v-else-if="route.path === '/inbox'" class="panel page-panel">
         <div class="panel-intro"><p class="eyebrow">INBOX · FROM INDEX</p><h2>受信トレイ</h2><p>公開索引から集めた、自分の依頼への応募・提出、そして自分宛に発行された称号です。反映まで数分の遅延があり、内容は各詳細ページでPDSから再検証されます。</p><button @click="run(refreshActivity)">再読み込み</button></div>
@@ -345,6 +357,18 @@ onMounted(async () => {
           <DialogTitle class="handoff-title">{{ created.kind === 'bounty' ? 'この依頼URLを公開してください' : 'この情報を相手へ送ってください' }}</DialogTitle>
           <DialogDescription>{{ created.kind === 'bounty' ? '協力者が依頼を見つけられるよう、Bluesky・メール・Slack等でURLを共有してください。' : 'この画面を閉じる前に、メール・Bluesky・Slack等へ貼り付けてください。Shizukuから自動通知は届きません。' }}</DialogDescription>
           <label>AT-URI<input :value="created.record.uri" readonly></label><button @click="copy(created.record.uri)">AT-URIをコピー</button><label>共有URL<input :value="shareUrl" readonly></label><button @click="copy(shareUrl)">共有URLをコピー</button><label>定型文<textarea :value="template" readonly></textarea></label><button @click="copy(template)">定型文をコピー</button><button class="secondary" @click="created = undefined">送付を確認して閉じる</button>
+        </DialogContent>
+      </DialogPortal>
+    </DialogRoot>
+
+    <DialogRoot :open="Boolean(cancelTarget)" @update:open="(open) => { if (!open) cancelTarget = undefined }">
+      <DialogPortal>
+        <DialogOverlay class="handoff-overlay" />
+        <DialogContent v-if="cancelTarget" class="handoff-content confirm-content">
+          <p class="eyebrow">この操作は取り消せません</p>
+          <DialogTitle class="handoff-title">依頼を取り消しますか？</DialogTitle>
+          <DialogDescription>「{{ cancelTarget.title }}」を自分のPDSから削除します。既に共有済みのURLや、公開索引・他者が取得したコピーは回収できません。</DialogDescription>
+          <div class="confirm-actions"><button class="secondary" :disabled="busy" @click="cancelTarget = undefined">やめる</button><button class="danger" :disabled="busy" @click="confirmCancelBounty">依頼を取り消す</button></div>
         </DialogContent>
       </DialogPortal>
     </DialogRoot>
