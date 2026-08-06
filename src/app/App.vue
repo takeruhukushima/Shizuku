@@ -18,6 +18,10 @@ const busy = ref(false)
 const origin = window.location.origin
 const created = ref<{ kind: 'bounty' | 'submission' | 'credential'; record: CreatedRecord; title: string }>()
 const mine = ref<Awaited<ReturnType<typeof listMine>>>()
+type ActivityItem = { uri: string; actorDid: string; bountyUri?: string; bountyTitle?: string; awardTitle?: string; createdAt: string | null }
+type Activity = { applications: ActivityItem[]; submissions: ActivityItem[]; credentials: ActivityItem[] }
+const activity = ref<Activity>()
+const activityCount = computed(() => activity.value ? activity.value.applications.length + activity.value.submissions.length + activity.value.credentials.length : 0)
 type BountyPreview = {
   uri: string
   cid: string
@@ -73,10 +77,20 @@ function openRecord() {
   } catch (error) { message.value = error instanceof Error ? error.message : '入力を確認してください' }
 }
 async function refreshMine() { if (auth.session.value) mine.value = await listMine(auth.session.value) }
+async function refreshActivity() {
+  if (!auth.did.value) return
+  try {
+    const url = new URL('/api/activity', origin); url.searchParams.set('did', auth.did.value)
+    const response = await fetch(url)
+    const data = await response.json() as Activity & { error?: string }
+    if (response.ok && !data.error) activity.value = data
+  } catch { /* index unavailable (e.g. vite dev without the worker) */ }
+}
 async function login() {
   await run(async () => {
     await auth.signIn(handle.value)
     await refreshMine()
+    await refreshActivity()
     await loadRouteContext()
   })
 }
@@ -169,12 +183,13 @@ async function loadRouteContext() {
   if (route.path === '/apply' && bountyInput) { apply.bountyUri = bountyInput; await loadApplyBounty() }
   const submissionInput = typeof route.query.submission === 'string' ? route.query.submission : undefined
   if (route.path === '/review' && submissionInput) { issue.submissionUri = submissionInput; await inspectIssue() }
+  if (route.path === '/inbox') await refreshActivity()
 }
 
 onMounted(async () => {
   const returnPath = await auth.init()
   if (returnPath?.startsWith('/') && returnPath !== route.path) await router.replace(returnPath)
-  if (auth.session.value && auth.canWrite.value) await run(refreshMine)
+  if (auth.session.value && auth.canWrite.value) await run(async () => { await refreshMine(); await refreshActivity() })
   if (!auth.canWrite.value) return
   await loadRouteContext()
 })
@@ -184,7 +199,7 @@ onMounted(async () => {
   <header class="site-header">
     <RouterLink class="brand" to="/" aria-label="Shizuku ホーム"><span>雫</span> Shizuku</RouterLink>
     <nav v-if="auth.did.value && auth.canWrite.value" class="primary-nav" aria-label="メインナビゲーション">
-      <a href="/requests">さがす</a><RouterLink to="/request/new">依頼</RouterLink><RouterLink to="/apply">応募</RouterLink><RouterLink to="/submit">提出</RouterLink><RouterLink to="/review">審査・発行</RouterLink><RouterLink to="/receive">受取</RouterLink><RouterLink to="/records">記録</RouterLink><RouterLink to="/inbox">受信</RouterLink>
+      <a href="/requests">さがす</a><RouterLink to="/request/new">依頼</RouterLink><RouterLink to="/apply">応募</RouterLink><RouterLink to="/submit">提出</RouterLink><RouterLink to="/review">審査・発行</RouterLink><RouterLink to="/receive">受取</RouterLink><RouterLink to="/records">記録</RouterLink><RouterLink to="/inbox">受信<span v-if="activityCount" class="nav-badge">{{ activityCount }}</span></RouterLink>
     </nav>
     <div v-if="auth.did.value" class="identity"><code>{{ auth.did.value }}</code><button class="text-button" @click="auth.signOut">ログアウト</button></div>
   </header>
@@ -306,6 +321,16 @@ onMounted(async () => {
       </section>
 
       <section v-else-if="route.path === '/records'" class="panel page-panel"><div class="panel-intro"><p class="eyebrow">LIST RECORDS · MAX 50</p><h2>自分の記録</h2><p>外部DBは使わず、その都度あなたのPDSから列挙します。</p><button @click="run(refreshMine)">再読み込み</button></div><div class="record-columns"><section><h3>依頼</h3><a v-for="item in mine?.bounties" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.title : '不正なレコード' }}</a></section><section><h3>受信済みの提出</h3><RouterLink v-for="item in mine?.submissionRefs" :key="item.uri" :to="item.valid ? { path: '/review', query: { submission: item.value.submission.uri } } : '/records'">{{ item.valid ? item.value.submission.uri : '不正な受信参照' }}</RouterLink></section><section><h3>自分の応募</h3><a v-for="item in mine?.applications" :key="item.uri" :href="item.valid ? sharePath(parseAtUri(item.value.bounty.uri)) : '#'">{{ item.valid ? item.value.bounty.uri : '不正な応募' }}</a></section><section><h3>自分が提出した成果</h3><a v-for="item in mine?.submissions" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.uri }}</a></section><section><h3>発行した称号</h3><a v-for="item in mine?.credentials" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.awardTitle : '不正なレコード' }}</a></section><section><h3>受け取った称号ポインタ</h3><code v-for="item in mine?.refs" :key="item.uri">{{ item.uri }}</code></section></div></section>
+
+      <section v-else-if="route.path === '/inbox'" class="panel page-panel">
+        <div class="panel-intro"><p class="eyebrow">INBOX · FROM INDEX</p><h2>受信トレイ</h2><p>公開索引から集めた、自分の依頼への応募・提出、そして自分宛に発行された称号です。反映まで数分の遅延があり、内容は各詳細ページでPDSから再検証されます。</p><button @click="run(refreshActivity)">再読み込み</button></div>
+        <div class="record-columns">
+          <section><h3>依頼への応募（{{ activity?.applications.length ?? 0 }}）</h3><a v-for="item in activity?.applications" :key="item.uri" :href="item.bountyUri ? sharePath(parseAtUri(item.bountyUri)) : '#'"><strong>{{ item.bountyTitle || item.bountyUri }}</strong><br><code>{{ item.actorDid }}</code></a><p v-if="!activity?.applications.length" class="muted">応募はまだありません。</p></section>
+          <section><h3>依頼への提出（{{ activity?.submissions.length ?? 0 }}）</h3><a v-for="item in activity?.submissions" :key="item.uri" :href="sharePath(parseAtUri(item.uri))"><strong>{{ item.bountyTitle || item.bountyUri }}</strong><br><code>{{ item.actorDid }}</code></a><p v-if="!activity?.submissions.length" class="muted">提出はまだありません。</p></section>
+          <section><h3>自分宛の称号（{{ activity?.credentials.length ?? 0 }}）</h3><a v-for="item in activity?.credentials" :key="item.uri" :href="sharePath(parseAtUri(item.uri))"><strong>{{ item.awardTitle || '称号' }}</strong><br><code>発行者 {{ item.actorDid }}</code></a><p v-if="!activity?.credentials.length" class="muted">称号はまだありません。</p></section>
+        </div>
+        <p class="handoff-note">この一覧は未審査の索引データです。応募・提出・称号の正当性は各詳細ページで確認してください。</p>
+      </section>
 
       <section v-else-if="route.path === '/revoke'" class="panel form-panel page-panel"><div class="panel-intro"><p class="eyebrow">CURRENT CLAIM</p><h2>称号を取り消す</h2><p>称号は削除・更新せず、同じrkeyのrevocationを追記します。</p></div><form @submit.prevent="run(async () => { if (!auth.session.value) return; const record = await revokeCredential(auth.session.value, { credential: strong(revoke.credentialUri, revoke.credentialCid), reason: revoke.reason, note: revoke.note || undefined }); message = `取り消しを記録しました: ${record.uri}` })"><label>称号AT-URI<input v-model="revoke.credentialUri" required></label><label>称号CID<input v-model="revoke.credentialCid" required></label><label>理由<select v-model="revoke.reason"><option value="misconduct">不正行為</option><option value="requestedByRequester">依頼者の要請</option><option value="issuedInError">誤発行</option><option value="expired">期限切れ</option><option value="other">その他</option></select></label><label>注記<textarea v-model="revoke.note"></textarea></label><button :disabled="busy">revocationを追記</button></form></section>
 
