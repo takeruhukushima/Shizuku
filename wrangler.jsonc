@@ -15,7 +15,7 @@
       "binding": "DB",
       "database_name": "shizuku",
       // Run `wrangler d1 create shizuku` and paste the id here for remote deploys.
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "database_id": "e31b18ee-5cd0-4d64-afdf-68812b31fbc2",
       "migrations_dir": "migrations"
     }
   ],
