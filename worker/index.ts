@@ -1,8 +1,9 @@
 // MAGI
-import { renderPath } from '../src/ssr/render.js'
+import { renderPath, type RenderDeps } from '../src/ssr/render.js'
 import { inspectBounty, inspectSubmission } from '../src/resolve/inspect.js'
 import { verifyCredential } from '../src/resolve/verify.js'
 import { runIndexer } from './indexer.js'
+import { searchBounties } from './queries.js'
 
 export interface Env {
   ASSETS: Fetcher
@@ -80,8 +81,9 @@ export default {
     const path = url.pathname
     if (path === '/client-metadata.json') return clientMetadata(url.origin)
     if (path === '/api/inspect') return handleInspect(url)
-    if (RECORD_PAGE.test(path)) {
-      const rendered = await renderPath(path + url.search)
+    if (path === '/requests' || RECORD_PAGE.test(path)) {
+      const deps: RenderDeps = { searchBounties: (query) => searchBounties(env.DB, query) }
+      const rendered = await renderPath(path + url.search, deps)
       return html(rendered.html, rendered.status)
     }
     return env.ASSETS.fetch(request)
