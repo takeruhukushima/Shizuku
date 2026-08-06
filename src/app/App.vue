@@ -5,12 +5,13 @@ import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRo
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { AtUriString, CidString } from '@atproto/lex'
 import { useAuth } from './auth.js'
-import { createApplication, createBounty, createCredential, createSubmission, deleteBounty, listMine, receiveCredential, revokeCredential, saveSubmissionRef, type CreatedRecord } from './records.js'
+import { createApplication, createBounty, createCredential, createSubmission, listMine, receiveCredential, saveSubmissionRef, type CreatedRecord } from './records.js'
 import { parseAtUri, parseRecordInput, sharePath } from '../resolve/at-uri.js'
 import AppShell from './components/AppShell.vue'
 import DocPage from './components/ui/DocPage.vue'
 import PropertyRow from './components/ui/PropertyRow.vue'
 import AutoTextarea from './components/ui/AutoTextarea.vue'
+import SettingsView from './views/SettingsView.vue'
 
 const auth = useAuth()
 const route = useRoute()
@@ -21,7 +22,6 @@ const message = ref('')
 const busy = ref(false)
 const origin = window.location.origin
 const created = ref<{ kind: 'bounty' | 'submission' | 'credential'; record: CreatedRecord; title: string }>()
-const cancelTarget = ref<{ rkey: string; title: string }>()
 const mine = ref<Awaited<ReturnType<typeof listMine>>>()
 type ActivityItem = { uri: string; actorDid: string; bountyUri?: string; bountyTitle?: string; awardTitle?: string; createdAt: string | null }
 type Activity = { applications: ActivityItem[]; submissions: ActivityItem[]; credentials: ActivityItem[] }
@@ -72,7 +72,6 @@ const issueInspected = ref(false)
 const issuePreview = ref<SubmissionPreview>()
 const issueInboxSaved = ref(false)
 const receiveEvidence = ref<'consistent' | 'inconsistent' | 'unavailable'>()
-const revoke = reactive({ credentialUri: '', credentialCid: '', reason: 'issuedInError' as 'misconduct' | 'requestedByRequester' | 'issuedInError' | 'expired' | 'other', note: '' })
 
 const shareUrl = computed(() => created.value ? `${window.location.origin}${sharePath(parseAtUri(created.value.record.uri))}` : '')
 const template = computed(() => created.value?.kind === 'bounty'
@@ -95,17 +94,6 @@ function openRecord() {
   } catch (error) { message.value = error instanceof Error ? error.message : '入力を確認してください' }
 }
 async function refreshMine() { if (auth.session.value) mine.value = await listMine(auth.session.value) }
-function askCancelBounty(uri: string, title: string) { cancelTarget.value = { rkey: parseAtUri(uri).rkey, title } }
-async function confirmCancelBounty() {
-  if (!auth.session.value || !cancelTarget.value) return
-  const target = cancelTarget.value
-  await run(async () => {
-    await deleteBounty(auth.session.value!, target.rkey)
-    cancelTarget.value = undefined
-    await refreshMine()
-    message.value = '依頼を取り消しました。自分のPDSから削除しましたが、共有済みのURLや他者のコピーは回収できません。'
-  })
-}
 async function refreshActivity() {
   if (!auth.did.value) return
   try {
@@ -212,7 +200,6 @@ async function loadRouteContext() {
   if (route.path === '/apply' && bountyInput) { apply.bountyUri = bountyInput; await loadApplyBounty() }
   const submissionInput = typeof route.query.submission === 'string' ? route.query.submission : undefined
   if (route.path === '/review' && submissionInput) { issue.submissionUri = submissionInput; await inspectIssue() }
-  if (route.path === '/inbox') await refreshActivity()
 }
 
 onMounted(async () => {
@@ -251,8 +238,8 @@ onMounted(async () => {
           <div class="home-cta"><RouterLink to="/request/new">依頼を作る</RouterLink><a class="ghost" href="/requests">依頼をさがす</a></div>
         </div>
         <div class="home-feed">
-          <div class="home-feed-head"><h2>最近の動き</h2><RouterLink to="/inbox">受信トレイ<template v-if="activityCount">（{{ activityCount }}）</template> →</RouterLink></div>
-          <RouterLink v-for="item in recentActivity" :key="item.uri" class="feed-item" to="/inbox">
+          <div class="home-feed-head"><h2>最近の動き</h2><RouterLink to="/settings?tab=inbox">受信トレイ<template v-if="activityCount">（{{ activityCount }}）</template> →</RouterLink></div>
+          <RouterLink v-for="item in recentActivity" :key="item.uri" class="feed-item" to="/settings?tab=inbox">
             <span class="feed-kind">{{ item.kind }}</span><strong>{{ item.title }}</strong><code>{{ item.actorDid }}</code>
           </RouterLink>
           <p v-if="!recentActivity.length" class="home-empty">まだ動きはありません。依頼を作るか、公開索引から探して応募・提出すると、あなた宛の応募・提出・称号がここに集まります（反映まで数分の遅延があります）。</p>
@@ -355,19 +342,7 @@ onMounted(async () => {
         </DocPage>
       </section>
 
-      <section v-else-if="route.path === '/records'" class="panel page-panel"><div class="panel-intro"><p class="eyebrow">LIST RECORDS · MAX 50</p><h2>自分の記録</h2><p>外部DBは使わず、その都度あなたのPDSから列挙します。</p><button @click="run(refreshMine)">再読み込み</button></div><div class="record-columns"><section><h3>依頼</h3><div v-for="item in mine?.bounties" :key="item.uri" class="record-row"><a :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.title : '不正なレコード' }}</a><button type="button" class="text-button danger" @click="askCancelBounty(item.uri, item.valid ? item.value.title : '(無題)')">取り消す</button></div></section><section><h3>受信済みの提出</h3><RouterLink v-for="item in mine?.submissionRefs" :key="item.uri" :to="item.valid ? { path: '/review', query: { submission: item.value.submission.uri } } : '/records'">{{ item.valid ? item.value.submission.uri : '不正な受信参照' }}</RouterLink></section><section><h3>自分の応募</h3><a v-for="item in mine?.applications" :key="item.uri" :href="item.valid ? sharePath(parseAtUri(item.value.bounty.uri)) : '#'">{{ item.valid ? item.value.bounty.uri : '不正な応募' }}</a></section><section><h3>自分が提出した成果</h3><a v-for="item in mine?.submissions" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.uri }}</a></section><section><h3>発行した称号</h3><a v-for="item in mine?.credentials" :key="item.uri" :href="sharePath(parseAtUri(item.uri))">{{ item.valid ? item.value.awardTitle : '不正なレコード' }}</a></section><section><h3>受け取った称号ポインタ</h3><code v-for="item in mine?.refs" :key="item.uri">{{ item.uri }}</code></section></div></section>
-
-      <section v-else-if="route.path === '/inbox'" class="panel page-panel">
-        <div class="panel-intro"><p class="eyebrow">INBOX · FROM INDEX</p><h2>受信トレイ</h2><p>公開索引から集めた、自分の依頼への応募・提出、そして自分宛に発行された称号です。反映まで数分の遅延があり、内容は各詳細ページでPDSから再検証されます。</p><button @click="run(refreshActivity)">再読み込み</button></div>
-        <div class="record-columns">
-          <section><h3>依頼への応募（{{ activity?.applications.length ?? 0 }}）</h3><a v-for="item in activity?.applications" :key="item.uri" :href="item.bountyUri ? sharePath(parseAtUri(item.bountyUri)) : '#'"><strong>{{ item.bountyTitle || item.bountyUri }}</strong><br><code>{{ item.actorDid }}</code></a><p v-if="!activity?.applications.length" class="muted">応募はまだありません。</p></section>
-          <section><h3>依頼への提出（{{ activity?.submissions.length ?? 0 }}）</h3><a v-for="item in activity?.submissions" :key="item.uri" :href="sharePath(parseAtUri(item.uri))"><strong>{{ item.bountyTitle || item.bountyUri }}</strong><br><code>{{ item.actorDid }}</code></a><p v-if="!activity?.submissions.length" class="muted">提出はまだありません。</p></section>
-          <section><h3>自分宛の称号（{{ activity?.credentials.length ?? 0 }}）</h3><a v-for="item in activity?.credentials" :key="item.uri" :href="sharePath(parseAtUri(item.uri))"><strong>{{ item.awardTitle || '称号' }}</strong><br><code>発行者 {{ item.actorDid }}</code></a><p v-if="!activity?.credentials.length" class="muted">称号はまだありません。</p></section>
-        </div>
-        <p class="handoff-note">この一覧は未審査の索引データです。応募・提出・称号の正当性は各詳細ページで確認してください。</p>
-      </section>
-
-      <section v-else-if="route.path === '/revoke'"><DocPage eyebrow="CURRENT CLAIM" title="称号を取り消す" lede="称号は削除・更新せず、同じrkeyのrevocationを追記します。"><form @submit.prevent="run(async () => { if (!auth.session.value) return; const record = await revokeCredential(auth.session.value, { credential: strong(revoke.credentialUri, revoke.credentialCid), reason: revoke.reason, note: revoke.note || undefined }); message = `取り消しを記録しました: ${record.uri}` })"><label>称号AT-URI<input v-model="revoke.credentialUri" required></label><label>称号CID<input v-model="revoke.credentialCid" required></label><label>理由<select v-model="revoke.reason"><option value="misconduct">不正行為</option><option value="requestedByRequester">依頼者の要請</option><option value="issuedInError">誤発行</option><option value="expired">期限切れ</option><option value="other">その他</option></select></label><label>注記<textarea v-model="revoke.note"></textarea></label><button :disabled="busy">revocationを追記</button></form></DocPage></section>
+      <section v-else-if="route.path === '/settings'"><SettingsView /></section>
 
       <section v-else class="panel page-panel"><p class="eyebrow">404</p><h2>ページが見つかりません</h2><RouterLink to="/">ワークスペースへ戻る</RouterLink></section>
     </template>
@@ -384,17 +359,6 @@ onMounted(async () => {
       </DialogPortal>
     </DialogRoot>
 
-    <DialogRoot :open="Boolean(cancelTarget)" @update:open="(open) => { if (!open) cancelTarget = undefined }">
-      <DialogPortal>
-        <DialogOverlay class="handoff-overlay" />
-        <DialogContent v-if="cancelTarget" class="handoff-content confirm-content">
-          <p class="eyebrow">この操作は取り消せません</p>
-          <DialogTitle class="handoff-title">依頼を取り消しますか？</DialogTitle>
-          <DialogDescription>「{{ cancelTarget.title }}」を自分のPDSから削除します。既に共有済みのURLや、公開索引・他者が取得したコピーは回収できません。</DialogDescription>
-          <div class="confirm-actions"><button class="secondary" :disabled="busy" @click="cancelTarget = undefined">やめる</button><button class="danger" :disabled="busy" @click="confirmCancelBounty">依頼を取り消す</button></div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
   </AppShell>
 </template>
 <!-- /MAGI -->

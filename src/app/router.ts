@@ -10,9 +10,11 @@ const routes = [
   { path: '/submit', component: EmptyView, meta: { title: '成果を提出' } },
   { path: '/review', component: EmptyView, meta: { title: '成果を確認・発行' } },
   { path: '/receive', component: EmptyView, meta: { title: '称号を受け取る' } },
-  { path: '/records', component: EmptyView, meta: { title: '自分の記録' } },
-  { path: '/inbox', component: EmptyView, meta: { title: '受信トレイ' } },
-  { path: '/revoke', component: EmptyView, meta: { title: '称号を取り消す' } },
+  { path: '/settings', component: EmptyView, meta: { title: '設定' } },
+  // Records / inbox / revoke are now tabs of the consolidated settings page.
+  { path: '/records', redirect: '/settings' },
+  { path: '/inbox', redirect: '/settings?tab=inbox' },
+  { path: '/revoke', redirect: '/settings?tab=revoke' },
   { path: '/:pathMatch(.*)*', component: EmptyView, meta: { title: 'ページが見つかりません' } },
 ]
 

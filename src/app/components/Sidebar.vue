@@ -12,7 +12,6 @@ type NavItem = { to: string; text: string; icon: string; external?: boolean; bad
 const groups: { label: string; items: NavItem[] }[] = [
   { label: '見つける', items: [
     { to: '/requests', text: 'さがす', icon: 'search', external: true },
-    { to: '/inbox', text: '受信トレイ', icon: 'inbox', badge: true },
   ] },
   { label: '貢献する', items: [
     { to: '/request/new', text: '依頼を作る', icon: 'plus' },
@@ -22,8 +21,7 @@ const groups: { label: string; items: NavItem[] }[] = [
     { to: '/receive', text: '受け取る', icon: 'award' },
   ] },
   { label: 'アカウント', items: [
-    { to: '/records', text: '自分の記録', icon: 'list' },
-    { to: '/revoke', text: '称号の取り消し', icon: 'ban' },
+    { to: '/settings', text: '設定', icon: 'settings', badge: true },
   ] },
 ]
 </script>
