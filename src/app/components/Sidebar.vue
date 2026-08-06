@@ -32,7 +32,7 @@ const groups: { label: string; items: NavItem[] }[] = [
   <aside class="sidebar" :class="{ 'is-collapsed': collapsed }">
     <div class="sidebar-head">
       <RouterLink class="brand" to="/" aria-label="Shizuku ホーム" @click="emit('navigate')"><span>雫</span><b v-show="!collapsed">Shizuku</b></RouterLink>
-      <button v-if="showCollapse" type="button" class="icon-btn collapse-btn" :aria-label="collapsed ? 'サイドバーを展開' : 'サイドバーを折りたたむ'" @click="emit('toggleCollapse')"><Icon :name="collapsed ? 'chevrons-right' : 'chevrons-left'" /></button>
+      <button v-if="showCollapse" type="button" class="icon-btn collapse-btn" :aria-label="collapsed ? 'サイドバーを展開' : 'サイドバーを折りたたむ'" :aria-expanded="!collapsed" @click="emit('toggleCollapse')"><Icon name="menu" /></button>
     </div>
 
     <nav v-if="auth.did.value && auth.canWrite.value" class="sidebar-nav" aria-label="メインナビゲーション">

@@ -29,6 +29,17 @@ const activity = ref<Activity>()
 const activityCount = computed(() => activity.value ? activity.value.applications.length + activity.value.submissions.length + activity.value.credentials.length : 0)
 // Signed in with write access: show the app shell/dashboard instead of the landing hero.
 const authed = computed(() => Boolean(auth.session.value && auth.canWrite.value))
+// A calm home feed: the most recent activity across applications/submissions/credentials.
+const recentActivity = computed(() => {
+  const a = activity.value
+  if (!a) return []
+  const items = [
+    ...a.applications.map((i) => ({ kind: '応募', title: i.bountyTitle || i.bountyUri || '依頼', actorDid: i.actorDid, uri: i.uri, createdAt: i.createdAt })),
+    ...a.submissions.map((i) => ({ kind: '提出', title: i.bountyTitle || i.bountyUri || '提出', actorDid: i.actorDid, uri: i.uri, createdAt: i.createdAt })),
+    ...a.credentials.map((i) => ({ kind: '称号', title: i.awardTitle || '称号', actorDid: i.actorDid, uri: i.uri, createdAt: i.createdAt })),
+  ]
+  return items.sort((x, y) => (y.createdAt ?? '').localeCompare(x.createdAt ?? '')).slice(0, 6)
+})
 type BountyPreview = {
   uri: string
   cid: string
@@ -232,18 +243,19 @@ onMounted(async () => {
     </section>
 
     <template v-else>
-      <section v-if="route.path === '/'" class="workspace dashboard">
-        <div class="dashboard-heading"><p class="eyebrow">YOUR PDS WORKSPACE</p><h2>次にすることを選ぶ</h2><p>役割と受け渡しの向きに沿って、操作を別々のページに分けました。</p></div>
-        <div class="dashboard-grid">
-          <a class="action-card step-one" href="/requests"><span>Discover</span><strong>依頼をさがす</strong><p>公開索引から依頼を検索し、応募・提出する相手を見つけます。</p></a>
-          <RouterLink class="action-card step-two" to="/request/new"><span>Requester</span><strong>依頼を作る</strong><p>科学タスクを自分のPDSへ記録し、公開索引に載せます。</p></RouterLink>
-          <RouterLink class="action-card step-three" to="/apply"><span>Contributor</span><strong>依頼に応募</strong><p>担当したい依頼に応募し、依頼者の受信トレイへ届けます。</p></RouterLink>
-          <RouterLink class="action-card" to="/submit"><span>Contributor</span><strong>成果を提出</strong><p>依頼を受けて成果を記録し、公開索引と依頼者へ届けます。</p></RouterLink>
-          <RouterLink class="action-card" to="/review"><span>Requester / Issuer</span><strong>提出を審査・発行</strong><p>受け取った提出を確認し、Contributorへ称号を発行します。</p></RouterLink>
-          <RouterLink class="action-card return-path" to="/inbox"><span>Inbox</span><strong>受信トレイ</strong><p>自分の依頼への応募・提出、自分宛の称号をまとめて確認します。</p></RouterLink>
-          <RouterLink class="action-card" to="/receive"><span>Return path</span><strong>称号を受け取る</strong><p>証拠チェーンを確認し、自分の索引へ保存します。</p></RouterLink>
-          <RouterLink class="action-card quiet" to="/records"><span>Records</span><strong>自分の記録</strong><p>PDS上の依頼・提出・応募・称号を確認します。</p></RouterLink>
-          <RouterLink class="action-card quiet" to="/revoke"><span>Current claim</span><strong>称号を取り消す</strong><p>削除せず、revocationを追記します。</p></RouterLink>
+      <section v-if="route.path === '/'" class="home">
+        <div class="home-hero">
+          <p class="eyebrow">YOUR PDS WORKSPACE</p>
+          <h1>一滴ずつ、科学に残す。</h1>
+          <p class="home-lede">操作は左のメニューから選べます。まずは依頼を作るか、公開索引から探して応募・提出してみましょう。</p>
+          <div class="home-cta"><RouterLink to="/request/new">依頼を作る</RouterLink><a class="ghost" href="/requests">依頼をさがす</a></div>
+        </div>
+        <div class="home-feed">
+          <div class="home-feed-head"><h2>最近の動き</h2><RouterLink to="/inbox">受信トレイ<template v-if="activityCount">（{{ activityCount }}）</template> →</RouterLink></div>
+          <RouterLink v-for="item in recentActivity" :key="item.uri" class="feed-item" to="/inbox">
+            <span class="feed-kind">{{ item.kind }}</span><strong>{{ item.title }}</strong><code>{{ item.actorDid }}</code>
+          </RouterLink>
+          <p v-if="!recentActivity.length" class="home-empty">まだ動きはありません。依頼を作るか、公開索引から探して応募・提出すると、あなた宛の応募・提出・称号がここに集まります（反映まで数分の遅延があります）。</p>
         </div>
       </section>
 
