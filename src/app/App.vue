@@ -7,6 +7,7 @@ import type { AtUriString, CidString } from '@atproto/lex'
 import { useAuth } from './auth.js'
 import { createApplication, createBounty, createCredential, createSubmission, deleteBounty, listMine, receiveCredential, revokeCredential, saveSubmissionRef, type CreatedRecord } from './records.js'
 import { parseAtUri, parseRecordInput, sharePath } from '../resolve/at-uri.js'
+import AppShell from './components/AppShell.vue'
 
 const auth = useAuth()
 const route = useRoute()
@@ -23,6 +24,8 @@ type ActivityItem = { uri: string; actorDid: string; bountyUri?: string; bountyT
 type Activity = { applications: ActivityItem[]; submissions: ActivityItem[]; credentials: ActivityItem[] }
 const activity = ref<Activity>()
 const activityCount = computed(() => activity.value ? activity.value.applications.length + activity.value.submissions.length + activity.value.credentials.length : 0)
+// Signed in with write access: show the app shell/dashboard instead of the landing hero.
+const authed = computed(() => Boolean(auth.session.value && auth.canWrite.value))
 type BountyPreview = {
   uri: string
   cid: string
@@ -208,23 +211,15 @@ onMounted(async () => {
 </script>
 
 <template>
-  <header class="site-header">
-    <RouterLink class="brand" to="/" aria-label="Shizuku ホーム"><span>雫</span> Shizuku</RouterLink>
-    <nav v-if="auth.did.value && auth.canWrite.value" class="primary-nav" aria-label="メインナビゲーション">
-      <a href="/requests">さがす</a><RouterLink to="/request/new">依頼</RouterLink><RouterLink to="/apply">応募</RouterLink><RouterLink to="/submit">提出</RouterLink><RouterLink to="/review">審査・発行</RouterLink><RouterLink to="/receive">受取</RouterLink><RouterLink to="/records">記録</RouterLink><RouterLink to="/inbox">受信<span v-if="activityCount" class="nav-badge">{{ activityCount }}</span></RouterLink>
-    </nav>
-    <div v-if="auth.did.value" class="identity"><code>{{ auth.did.value }}</code><button class="text-button" @click="auth.signOut">ログアウト</button></div>
-  </header>
-
-  <main>
-    <section v-if="route.path === '/'" class="hero">
+  <AppShell :activity-count="activityCount" :show-sidebar="authed">
+    <section v-if="route.path === '/' && !authed" class="hero">
       <p class="eyebrow">AT Protocol · Phase 0</p>
       <h1>一滴ずつ、科学に残す。</h1>
       <p>Shizukuは依頼板ではありません。URLを手で渡し合い、科学への貢献記録がサービス停止後もPDSから検証できるかを試す実証実験です。</p>
       <form class="lookup" @submit.prevent="openRecord"><label for="lookup">AT-URI または共有URLを開く</label><div><input id="lookup" v-model="lookup" placeholder="at://did:plc:…/app.shizuku.credential/…"><button>開く</button></div></form>
     </section>
 
-    <aside v-if="route.path === '/'" class="notice"><strong>Lexiconは未公開です。</strong> 管理下ドメインが決まるまでは、第三者がNSIDから独立にスキーマを解決できるとは主張しません。</aside>
+    <aside v-if="route.path === '/' && !authed" class="notice"><strong>Lexiconは未公開です。</strong> 管理下ドメインが決まるまでは、第三者がNSIDから独立にスキーマを解決できるとは主張しません。</aside>
     <p v-if="message || auth.error.value" class="flash" role="status">{{ message || auth.error.value }}</p>
 
     <section v-if="!auth.ready.value" class="login panel loading-panel" aria-live="polite"><div><p class="eyebrow">RESTORING SESSION</p><h2>接続を確認しています</h2></div></section>
@@ -372,8 +367,6 @@ onMounted(async () => {
         </DialogContent>
       </DialogPortal>
     </DialogRoot>
-  </main>
-
-  <footer><p>称号は資格・学位・免許ではありません。保有者の一意性も、貢献の真正性も保証しません。</p><p>One drop at a time.</p></footer>
+  </AppShell>
 </template>
 <!-- /MAGI -->
