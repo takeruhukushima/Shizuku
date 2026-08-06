@@ -18,6 +18,7 @@ a { color: inherit; }
 .primary-nav { display: flex; justify-content: center; gap: .15rem; }
 .primary-nav a { padding: .55rem .75rem; border-radius: 999px; color: #49615e; text-decoration: none; font-size: .86rem; font-weight: 750; white-space: nowrap; }
 .primary-nav a:hover, .primary-nav a.router-link-active { background: #dce5dd; color: #0f5552; }
+.nav-badge { display: inline-grid; place-items: center; min-width: 1.3rem; height: 1.3rem; margin-left: .35rem; padding: 0 .35rem; border-radius: 999px; background: #d96442; color: white; font-size: .72rem; font-weight: 800; }
 main { min-height: calc(100vh - 170px); }
 .hero { padding: clamp(4rem, 10vw, 8rem) clamp(1rem, 10vw, 9rem) 4rem; background: #082c2b; color: #f9f5e8; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); gap: 1.5rem 5rem; align-items: end; }
 .hero h1 { grid-column: 1; margin: .35rem 0; font: clamp(3rem, 8vw, 7rem)/.92 Georgia, serif; max-width: 9ch; letter-spacing: -.05em; }

@@ -12,12 +12,13 @@ const requiredWriteScopes = [
   'repo:app.shizuku.bounty?action=create',
   'repo:app.shizuku.submission?action=create',
   'repo:app.shizuku.submissionRef?action=create',
+  'repo:app.shizuku.application?action=create',
   'repo:app.shizuku.credential?action=create',
   'repo:app.shizuku.revocation?action=create',
   'repo:app.shizuku.credentialRef?action=create',
 ] as const
 const writeScope = ['atproto', ...requiredWriteScopes].join(' ')
-const appPaths = ['/', '/request/new', '/submit', '/review', '/receive', '/records', '/revoke']
+const appPaths = ['/', '/request/new', '/submit', '/apply', '/review', '/receive', '/records', '/revoke', '/inbox']
 
 export function missingWriteScopes(scope: string) {
   const granted = new Set(scope.split(/\s+/).filter(Boolean))

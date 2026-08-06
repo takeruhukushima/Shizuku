@@ -4,6 +4,7 @@ import type { OAuthSession } from '@atproto/oauth-client-browser'
 import * as Bounty from '../lexicons/app/shizuku/bounty.js'
 import * as Submission from '../lexicons/app/shizuku/submission.js'
 import * as SubmissionRef from '../lexicons/app/shizuku/submissionRef.js'
+import * as Application from '../lexicons/app/shizuku/application.js'
 import * as Credential from '../lexicons/app/shizuku/credential.js'
 import * as Revocation from '../lexicons/app/shizuku/revocation.js'
 import * as CredentialRef from '../lexicons/app/shizuku/credentialRef.js'
@@ -30,6 +31,17 @@ export async function createBounty(session: OAuthSession, input: {
     ...(input.sourceUris?.length ? { sourceUris: input.sourceUris as l.UriString[] } : {}),
     ...(input.irbNumber ? { irbNumber: input.irbNumber } : {}),
     ...(input.closesAt ? { closesAt: input.closesAt as l.DatetimeString } : {}),
+    createdAt: timestamp(),
+  })
+}
+
+export async function createApplication(session: OAuthSession, input: {
+  bounty: StrongRef; message?: string;
+}): Promise<CreatedRecord> {
+  if (parseAtUri(input.bounty.uri).did === session.sub) throw new Error('自分の依頼には応募できません')
+  return clientFor(session).create(Application.main, {
+    bounty: input.bounty,
+    ...(input.message ? { message: input.message } : {}),
     createdAt: timestamp(),
   })
 }
@@ -98,13 +110,14 @@ export async function receiveCredential(session: OAuthSession, credential: Stron
 
 export async function listMine(session: OAuthSession) {
   const client = clientFor(session)
-  const [bounties, submissions, submissionRefs, credentials, refs] = await Promise.all([
+  const [bounties, submissions, submissionRefs, applications, credentials, refs] = await Promise.all([
     client.list(Bounty.main, { repo: session.sub, limit: 50 }),
     client.list(Submission.main, { repo: session.sub, limit: 50 }),
     client.list(SubmissionRef.main, { repo: session.sub, limit: 50 }),
+    client.list(Application.main, { repo: session.sub, limit: 50 }),
     client.list(Credential.main, { repo: session.sub, limit: 50 }),
     client.list(CredentialRef.main, { repo: session.sub, limit: 50 }),
   ])
-  return { bounties: bounties.records, submissions: submissions.records, submissionRefs: submissionRefs.records, credentials: credentials.records, refs: refs.records }
+  return { bounties: bounties.records, submissions: submissions.records, submissionRefs: submissionRefs.records, applications: applications.records, credentials: credentials.records, refs: refs.records }
 }
 // /MAGI

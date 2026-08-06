@@ -1,7 +1,7 @@
 // MAGI
 import { getRecord, listRecords, resolveHandle } from '../resolve/records.js'
-import { listBountySubmissions } from '../resolve/inspect.js'
-import { parseAtUri } from '../resolve/at-uri.js'
+import { listBountySubmissions, verifyBountyApplication, verifyBountySubmission } from '../resolve/inspect.js'
+import { parseAtUri, sharePath } from '../resolve/at-uri.js'
 import { verifyCredential } from '../resolve/verify.js'
 import type { ResolvedRecord, VerificationResult } from '../resolve/types.js'
 
@@ -23,10 +23,10 @@ function truncate(value: unknown, length = 180) {
 function layout(title: string, description: string, body: string) {
   const safeTitle = escapeHtml(title)
   const safeDescription = escapeHtml(truncate(description, 240))
-  return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle} — Shizuku</title><meta name="description" content="${safeDescription}"><meta property="og:title" content="${safeTitle}"><meta property="og:description" content="${safeDescription}"><meta property="og:type" content="article"><style>${css}</style></head><body><header><a href="/"><i>雫</i> Shizuku</a><span>AT Protocol · Phase 0</span></header><main>${body}</main><footer><p>これは発行者の現在の主張の検証であり、完全な透明性ログではありません。</p><p>称号は資格・学位・免許ではなく、保有者の一意性も保証しません。</p></footer></body></html>`
+  return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle} — Shizuku</title><meta name="description" content="${safeDescription}"><meta property="og:title" content="${safeTitle}"><meta property="og:description" content="${safeDescription}"><meta property="og:type" content="article"><style>${css}</style></head><body><header><a href="/"><i>雫</i> Shizuku</a><nav class="site-nav"><a href="/requests">依頼をさがす</a></nav></header><main>${body}</main><footer><p>これは発行者の現在の主張の検証であり、完全な透明性ログではありません。</p><p>称号は資格・学位・免許ではなく、保有者の一意性も保証しません。</p></footer></body></html>`
 }
 
-const css = `:root{font-family:Inter,system-ui,sans-serif;color:#163332;background:#f5f4ec}*{box-sizing:border-box}body{margin:0}header,footer{padding:1.2rem clamp(1rem,6vw,5rem);display:flex;justify-content:space-between;gap:2rem;background:#082c2b;color:#d4e1db}header a{font:700 1.25rem Georgia,serif;color:white;text-decoration:none}header i{font-style:normal;color:#efa65f}main{width:min(960px,calc(100% - 2rem));margin:clamp(2rem,7vw,6rem) auto}h1{font:clamp(2.6rem,7vw,5.7rem)/.98 Georgia,serif;letter-spacing:-.04em;margin:.4rem 0 1rem;overflow-wrap:anywhere}h2{font:2rem Georgia,serif;margin:.4rem 0}.eyebrow{color:#c94f2e;font-size:.75rem;font-weight:800;letter-spacing:.15em;text-transform:uppercase}.lede{font-size:1.15rem;line-height:1.75;max-width:48rem}.card,.axis{background:#fffdf7;border:1px solid #ccd5c9;border-radius:1rem;padding:clamp(1rem,3vw,2rem);margin:1rem 0}.axes{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin:2rem 0}.axis{margin:0}.axis strong{display:block;font:1.65rem Georgia,serif;margin-top:.6rem}.good{border-top:5px solid #19846c}.bad{border-top:5px solid #c94f2e}.neutral{border-top:5px solid #d6a13d}dl{display:grid;grid-template-columns:minmax(9rem,.3fr) 1fr;gap:.65rem 1rem}dt{font-weight:800}dd{margin:0;overflow-wrap:anywhere}code{font-size:.82rem;overflow-wrap:anywhere}.warning{padding:1rem;border-radius:.7rem;background:#fff0ce;border:1px solid #dec17b}.records{display:grid;gap:.75rem}.record{display:block;color:inherit;text-decoration:none}.record:hover{border-color:#19846c}.submission-card{border-left:5px solid #19846c}.submission-card h3{font:1.5rem Georgia,serif;margin:.2rem 0 .7rem}.submission-card p{line-height:1.55}.actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}.button{display:inline-block;padding:.75rem 1rem;border-radius:999px;background:#0f5552;color:white;text-decoration:none;font-weight:800}.button.secondary{background:#d96442}.muted{color:#60736f;font-size:.88rem}footer{font-size:.82rem;flex-wrap:wrap}@media(max-width:700px){.axes{grid-template-columns:1fr}dl{grid-template-columns:1fr;gap:.2rem}dd{margin-bottom:.8rem}header span{display:none}}`
+const css = `:root{font-family:Inter,system-ui,sans-serif;color:#163332;background:#f5f4ec}*{box-sizing:border-box}body{margin:0}header,footer{padding:1.2rem clamp(1rem,6vw,5rem);display:flex;justify-content:space-between;gap:2rem;background:#082c2b;color:#d4e1db}header a{font:700 1.25rem Georgia,serif;color:white;text-decoration:none}header i{font-style:normal;color:#efa65f}main{width:min(960px,calc(100% - 2rem));margin:clamp(2rem,7vw,6rem) auto}h1{font:clamp(2.6rem,7vw,5.7rem)/.98 Georgia,serif;letter-spacing:-.04em;margin:.4rem 0 1rem;overflow-wrap:anywhere}h2{font:2rem Georgia,serif;margin:.4rem 0}.eyebrow{color:#c94f2e;font-size:.75rem;font-weight:800;letter-spacing:.15em;text-transform:uppercase}.lede{font-size:1.15rem;line-height:1.75;max-width:48rem}.card,.axis{background:#fffdf7;border:1px solid #ccd5c9;border-radius:1rem;padding:clamp(1rem,3vw,2rem);margin:1rem 0}.axes{display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;margin:2rem 0}.axis{margin:0}.axis strong{display:block;font:1.65rem Georgia,serif;margin-top:.6rem}.good{border-top:5px solid #19846c}.bad{border-top:5px solid #c94f2e}.neutral{border-top:5px solid #d6a13d}dl{display:grid;grid-template-columns:minmax(9rem,.3fr) 1fr;gap:.65rem 1rem}dt{font-weight:800}dd{margin:0;overflow-wrap:anywhere}code{font-size:.82rem;overflow-wrap:anywhere}.warning{padding:1rem;border-radius:.7rem;background:#fff0ce;border:1px solid #dec17b}.records{display:grid;gap:.75rem}.record{display:block;color:inherit;text-decoration:none}.record:hover{border-color:#19846c}.submission-card{border-left:5px solid #19846c}.submission-card h3{font:1.5rem Georgia,serif;margin:.2rem 0 .7rem}.submission-card p{line-height:1.55}.actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}.button{display:inline-block;padding:.75rem 1rem;border-radius:999px;background:#0f5552;color:white;text-decoration:none;font-weight:800}.button.secondary{background:#d96442}.muted{color:#60736f;font-size:.88rem}.site-nav a{color:#efa65f;text-decoration:none;font-weight:750}.search{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:.6rem;margin:1.5rem 0;align-items:end}.search label{display:grid;gap:.3rem;font-size:.82rem;font-weight:700}.search input,.search select{padding:.7rem;border:1px solid #ccd5c9;border-radius:.6rem;background:#fffdf7;font:inherit}.search button{padding:.75rem 1.2rem;border:0;border-radius:999px;background:#d96442;color:white;font-weight:800;cursor:pointer}.result-count{color:#60736f;font-size:.9rem;margin:.5rem 0}.request-card h3{font:1.4rem Georgia,serif;margin:.1rem 0 .5rem}.request-card .tags{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.7rem}.tag{font-size:.75rem;font-weight:800;padding:.2rem .6rem;border-radius:999px;background:#e4ece2;color:#2f5c59}.tag.closed{background:#f3dcd4;color:#a2402a}.pager{display:flex;justify-content:space-between;margin:1.5rem 0}.pager a{color:#0f5552;font-weight:800;text-decoration:none}footer{font-size:.82rem;flex-wrap:wrap}@media(max-width:700px){.axes{grid-template-columns:1fr}dl{grid-template-columns:1fr;gap:.2rem}dd{margin-bottom:.8rem}.search{grid-template-columns:1fr}}`
 
 function value(record: ResolvedRecord, key: string) { return (record.value as Record<string, unknown>)[key] }
 function pageError(title: string, error: unknown, status = '確認できません') {
@@ -34,20 +34,48 @@ function pageError(title: string, error: unknown, status = '確認できませ�
   return layout(`${status}: ${title}`, detail, `<p class="eyebrow">SAFE FAILURE</p><h1>${escapeHtml(status)}</h1><div class="card bad"><h2>${escapeHtml(title)}</h2><p>${escapeHtml(detail)}</p><p>到達不能や不明なエラーを「有効」として扱うことはありません。</p></div>`)
 }
 
-async function renderBounty(did: string, rkey: string) {
+function submissionCard(entry: { contributorDid?: string; submission?: { uri: string; value: Record<string, unknown> } }, saved: boolean): string {
+  const submission = entry.submission!
+  const resultUri = String(submission.value.resultUri ?? '成果物URLなし')
+  const note = String(submission.value.note ?? '注記なし')
+  const badge = saved ? '<span class="tag">受信箱に保存済み</span>' : ''
+  return `<article class="card submission-card"><p class="eyebrow">SUBMISSION</p><h3>${escapeHtml(resultUri)}</h3><p>${escapeHtml(note)}</p><p class="muted">Contributor: <code>${escapeHtml(entry.contributorDid)}</code> ${badge}</p><div class="actions"><a class="button" href="/s/${encodeURIComponent(entry.contributorDid!)}/${encodeURIComponent(parseAtUri(submission.uri).rkey)}">提出詳細を見る</a><a class="button secondary" href="/review?submission=${encodeURIComponent(submission.uri)}">この提出を審査する</a></div></article>`
+}
+
+async function renderBounty(did: string, rkey: string, deps: RenderDeps) {
   const record = await getRecord(`at://${did}/app.shizuku.bounty/${rkey}`)
   const title = value(record, 'title')
+
+  // Submissions: requester-saved (submissionRef) merged with index-discovered ones,
+  // every one re-verified live against the contributor's PDS before it is shown.
   let inbox = ''
   try {
-    const entries = await listBountySubmissions(record.uri, record.cid)
-    const consistent = entries.filter((entry) => entry.state === 'consistent' && entry.submission)
-    inbox = consistent.length
-      ? `<div class="records">${consistent.map((entry) => { const submission = entry.submission!; const resultUri = String(submission.value.resultUri ?? '成果物URLなし'); const note = String(submission.value.note ?? '注記なし'); return `<article class="card submission-card"><p class="eyebrow">RECEIVED SUBMISSION</p><h3>${escapeHtml(resultUri)}</h3><p>${escapeHtml(note)}</p><p class="muted">Contributor: <code>${escapeHtml(entry.contributorDid)}</code></p><div class="actions"><a class="button" href="/s/${encodeURIComponent(entry.contributorDid!)}/${encodeURIComponent(parseAtUri(submission.uri).rkey)}">提出詳細を見る</a><a class="button secondary" href="/review?submission=${encodeURIComponent(submission.uri)}">この提出を審査する</a></div></article>` }).join('')}</div>`
-      : '<div class="card"><p>受信済みの提出はまだありません。Contributorから届いた提出URLを審査画面で読み込み、受信箱へ保存するとここに表示されます。</p></div>'
+    const saved = (await listBountySubmissions(record.uri, record.cid)).filter((entry) => entry.state === 'consistent' && entry.submission)
+    const savedUris = new Set(saved.map((entry) => entry.submission!.uri))
+    const candidates = deps.indexedSubmissionUris ? await deps.indexedSubmissionUris(record.uri) : []
+    const discovered = (await Promise.all(candidates.filter((uri) => !savedUris.has(uri)).map((uri) => verifyBountySubmission(record.uri, record.cid, uri))))
+      .filter((entry) => entry.state === 'consistent' && entry.submission)
+    const cards = [...saved.map((entry) => submissionCard(entry, true)), ...discovered.map((entry) => submissionCard(entry, false))]
+    inbox = cards.length
+      ? `<div class="records">${cards.join('')}</div>`
+      : '<div class="card"><p>この依頼への提出はまだありません。</p></div>'
   } catch (error) {
-    inbox = `<div class="card bad"><p>受信済み提出を確認できませんでした: ${escapeHtml(error instanceof Error ? error.message : '取得失敗')}</p></div>`
+    inbox = `<div class="card bad"><p>提出を確認できませんでした: ${escapeHtml(error instanceof Error ? error.message : '取得失敗')}</p></div>`
   }
-  return layout(String(title), String(value(record, 'description')), `<p class="eyebrow">SCIENCE CONTRIBUTION TASK</p><h1>${escapeHtml(title)}</h1><p class="lede">${escapeHtml(value(record, 'description'))}</p><div class="card"><dl><dt>称号</dt><dd>${escapeHtml(value(record, 'awardTitle'))}</dd><dt>タスク種別</dt><dd>${escapeHtml(taskType(value(record, 'taskType')))}</dd><dt>倫理審査</dt><dd>${escapeHtml(value(record, 'ethicsStatus'))}</dd><dt>Requester</dt><dd><code>${escapeHtml(did)}</code></dd><dt>AT-URI</dt><dd><code>${escapeHtml(record.uri)}</code></dd><dt>CID</dt><dd><code>${escapeHtml(record.cid)}</code></dd></dl><div class="actions"><a class="button" href="/submit?bounty=${encodeURIComponent(record.uri)}">この依頼へ成果を提出する</a></div></div><section><p class="eyebrow">REQUESTER INBOX</p><h2>受信済みの提出</h2><p class="muted">Requesterが提出URLを受け取り、StrongRefを検証して自分のPDSへ保存したものです。ネットワーク上の全提出一覧ではありません。</p>${inbox}</section><p class="warning">このURLを知っている人だけが依頼へ到達できます。提出の通知は自動ではないため、作成後の共有URLをRequesterへ送ってください。</p>`)
+
+  // Applications: index-discovered signals of intent, re-verified live.
+  let applicantsBlock = ''
+  try {
+    const candidates = deps.indexedApplicationUris ? await deps.indexedApplicationUris(record.uri) : []
+    const applicants = (await Promise.all(candidates.map((uri) => verifyBountyApplication(record.uri, uri)))).filter((entry) => entry.state === 'consistent')
+    applicantsBlock = applicants.length
+      ? `<div class="records">${applicants.map((entry) => `<article class="card"><p class="muted">Applicant: <code>${escapeHtml(entry.applicantDid)}</code></p><p>${escapeHtml(entry.message ?? '（メッセージなし）')}</p></article>`).join('')}</div>`
+      : '<div class="card"><p>まだ応募はありません。</p></div>'
+  } catch (error) {
+    applicantsBlock = `<div class="card bad"><p>応募を確認できませんでした: ${escapeHtml(error instanceof Error ? error.message : '取得失敗')}</p></div>`
+  }
+
+  return layout(String(title), String(value(record, 'description')), `<p class="eyebrow">SCIENCE CONTRIBUTION TASK</p><h1>${escapeHtml(title)}</h1><p class="lede">${escapeHtml(value(record, 'description'))}</p><div class="card"><dl><dt>称号</dt><dd>${escapeHtml(value(record, 'awardTitle'))}</dd><dt>タスク種別</dt><dd>${escapeHtml(taskType(value(record, 'taskType')))}</dd><dt>倫理審査</dt><dd>${escapeHtml(value(record, 'ethicsStatus'))}</dd><dt>Requester</dt><dd><code>${escapeHtml(did)}</code></dd><dt>AT-URI</dt><dd><code>${escapeHtml(record.uri)}</code></dd><dt>CID</dt><dd><code>${escapeHtml(record.cid)}</code></dd></dl><div class="actions"><a class="button" href="/apply?bounty=${encodeURIComponent(record.uri)}">この依頼に応募する</a><a class="button secondary" href="/submit?bounty=${encodeURIComponent(record.uri)}">成果を提出する</a></div></div><section><p class="eyebrow">APPLICANTS</p><h2>応募</h2><p class="muted">この依頼を参照する応募を公開索引から収集し、各件をPDSから再検証しています。未審査です。</p>${applicantsBlock}</section><section><p class="eyebrow">SUBMISSIONS</p><h2>提出</h2><p class="muted">この依頼を参照する提出を公開索引から収集し、各件をPDSから再検証しています。未審査です。</p>${inbox}</section>`)
 }
 
 async function renderSubmission(did: string, rkey: string) {
@@ -110,11 +138,75 @@ function taskType(input: unknown) {
   return map[String(input)] ?? 'その他'
 }
 
-export async function renderPath(pathname: string): Promise<{ status: number; html: string }> {
+// A row from the discovery index, shown as a fast list. The detail page re-verifies live.
+export type BountyListItem = {
+  uri: string; did: string; title: string; description: string
+  taskType: string; awardTitle: string; closesAt: string | null; createdAt: string | null
+}
+export type SearchQuery = { q?: string; taskType?: string; status: 'open' | 'closed' | 'all'; limit: number; offset: number }
+export type RenderDeps = {
+  searchBounties?(query: SearchQuery): Promise<{ items: BountyListItem[]; total: number }>
+  indexedSubmissionUris?(bountyUri: string): Promise<string[]>
+  indexedApplicationUris?(bountyUri: string): Promise<string[]>
+}
+
+const TASK_OPTIONS: Array<[string, string]> = [
+  ['', 'すべての種別'], ['extraction', 'データ抽出'], ['figureReading', '図表読解'], ['reproduction', '再現性確認'],
+  ['annotation', 'アノテーション'], ['translation', '翻訳'], ['review', 'レビュー'], ['other', 'その他'],
+]
+
+function parseSearchQuery(url: URL): SearchQuery {
+  const q = (url.searchParams.get('q') ?? '').trim()
+  const taskType = url.searchParams.get('taskType') ?? ''
+  const statusRaw = url.searchParams.get('status') ?? 'open'
+  const status = statusRaw === 'closed' || statusRaw === 'all' ? statusRaw : 'open'
+  const page = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1))
+  const limit = 20
+  return { q: q.length >= 3 ? q : undefined, taskType: taskType || undefined, status, limit, offset: (page - 1) * limit }
+}
+
+function searchForm(query: SearchQuery, rawQ: string): string {
+  const options = TASK_OPTIONS.map(([value, label]) =>
+    `<option value="${escapeHtml(value)}"${(query.taskType ?? '') === value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')
+  const statusOptions = ([['open', '募集中'], ['all', 'すべて'], ['closed', '終了']] as const).map(([value, label]) =>
+    `<option value="${value}"${query.status === value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')
+  return `<form class="search" method="get" action="/requests"><label>キーワード<input type="search" name="q" value="${escapeHtml(rawQ)}" placeholder="3文字以上"></label><label>種別<select name="taskType">${options}</select></label><label>状態<select name="status">${statusOptions}</select></label><button type="submit">さがす</button></form>`
+}
+
+export async function renderRequests(url: URL, deps: RenderDeps): Promise<string> {
+  const query = parseSearchQuery(url)
+  const rawQ = url.searchParams.get('q') ?? ''
+  const page = Math.max(1, Math.floor(Number(url.searchParams.get('page')) || 1))
+  const intro = `<p class="eyebrow">SCIENCE CONTRIBUTION REQUESTS</p><h1>依頼をさがす</h1><p class="lede">公開レコードから索引した依頼です。索引は発見のための補助で、内容は各詳細ページでPDSから再検証します。誰でも作成できるため未審査です。</p>${searchForm(query, rawQ)}`
+  if (!deps.searchBounties) {
+    return layout('依頼をさがす', '依頼の一覧・検索', `${intro}<div class="card"><p>検索索引はデプロイ環境（wrangler / 本番）でのみ有効です。</p></div>`)
+  }
+  const { items, total } = await deps.searchBounties(query)
+  const list = items.length
+    ? `<div class="records">${items.map((item) => {
+        const closed = item.closesAt ? Date.parse(item.closesAt) <= Date.now() : false
+        const closes = item.closesAt
+          ? `<span class="tag${closed ? ' closed' : ''}">${closed ? '終了' : `締切 ${new Date(item.closesAt).toLocaleDateString('ja-JP')}`}</span>`
+          : ''
+        return `<a class="card record request-card" href="${escapeHtml(sharePath(parseAtUri(item.uri)))}"><h3>${escapeHtml(item.title || '(無題)')}</h3><p>${escapeHtml(truncate(item.description, 160))}</p><div class="tags"><span class="tag">${escapeHtml(taskType(item.taskType))}</span>${item.awardTitle ? `<span class="tag">称号: ${escapeHtml(item.awardTitle)}</span>` : ''}${closes}</div><p class="muted">Requester: <code>${escapeHtml(item.did)}</code></p></a>`
+      }).join('')}</div>`
+    : '<div class="card"><p>条件に合う依頼は見つかりませんでした。</p></div>'
+  const from = query.offset
+  const hasPrev = page > 1
+  const hasNext = from + items.length < total
+  const pageUrl = (target: number) => { const next = new URL(url.toString()); next.searchParams.set('page', String(target)); return escapeHtml(next.pathname + next.search) }
+  const pager = hasPrev || hasNext
+    ? `<nav class="pager">${hasPrev ? `<a href="${pageUrl(page - 1)}">← 前へ</a>` : '<span></span>'}${hasNext ? `<a href="${pageUrl(page + 1)}">次へ →</a>` : '<span></span>'}</nav>`
+    : ''
+  return layout('依頼をさがす', '依頼の一覧・検索', `${intro}<p class="result-count">${total}件中 ${items.length ? from + 1 : 0}–${from + items.length}件を表示</p>${list}${pager}`)
+}
+
+export async function renderPath(pathname: string, deps: RenderDeps = {}): Promise<{ status: number; html: string }> {
   try {
     const url = new URL(pathname, 'https://shizuku.invalid')
     const segments = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
-    if (segments[0] === 'b' && segments.length === 3) return { status: 200, html: await renderBounty(segments[1], segments[2]) }
+    if (segments[0] === 'requests' && segments.length === 1) return { status: 200, html: await renderRequests(url, deps) }
+    if (segments[0] === 'b' && segments.length === 3) return { status: 200, html: await renderBounty(segments[1], segments[2], deps) }
     if (segments[0] === 's' && segments.length === 3) return { status: 200, html: await renderSubmission(segments[1], segments[2]) }
     if (segments[0] === 'c' && segments.length === 3) return { status: 200, html: await renderCredential(segments[1], segments[2]) }
     if (segments[0] === 'u' && segments.length === 2) return { status: 200, html: await renderUser(segments[1]) }
