@@ -24,6 +24,22 @@
       "migrations_dir": "migrations"
     }
   ],
+  "env": {
+    // Vite's public request preview reads the deployed discovery index. Keeping
+    // this in a dedicated environment prevents normal `wrangler dev` from
+    // accidentally writing to the remote database.
+    "vite": {
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "shizuku",
+          "database_id": "e31b18ee-5cd0-4d64-afdf-68812b31fbc2",
+          "migrations_dir": "migrations",
+          "remote": true
+        }
+      ]
+    }
+  },
   "triggers": {
     // Drain the Jetstream firehose into the D1 index every 3 minutes.
     "crons": ["*/3 * * * *"]
