@@ -8,6 +8,7 @@ import { useAuth } from './auth.js'
 import { createApplication, createBounty, createCredential, createSubmission, listMine, receiveCredential, saveSubmissionRef, type CreatedRecord } from './records.js'
 import { parseAtUri, parseRecordInput, sharePath } from '../resolve/at-uri.js'
 import AppShell from './components/AppShell.vue'
+import PublicRequestsPreview from './components/PublicRequestsPreview.vue'
 import DocPage from './components/ui/DocPage.vue'
 import PropertyRow from './components/ui/PropertyRow.vue'
 import AutoTextarea from './components/ui/AutoTextarea.vue'
@@ -217,17 +218,47 @@ onMounted(async () => {
 
 <template>
   <AppShell :activity-count="activityCount" :show-sidebar="authed">
-    <section v-if="route.path === '/' && !authed" class="hero">
-      <p class="eyebrow">AT Protocol · Phase 0</p>
-      <h1>一滴ずつ、科学に残す。</h1>
-      <p>Shizukuは依頼板ではありません。URLを手で渡し合い、科学への貢献記録がサービス停止後もPDSから検証できるかを試す実証実験です。</p>
-      <form class="lookup" @submit.prevent="openRecord"><label for="lookup">AT-URI または共有URLを開く</label><div><input id="lookup" v-model="lookup" placeholder="at://did:plc:…/app.shizuku.credential/…"><button>開く</button></div></form>
-    </section>
+    <template v-if="route.path === '/' && !authed">
+      <section class="hero public-hero">
+        <div class="hero-copy">
+          <p class="eyebrow">OPEN SCIENCE, ONE TASK AT A TIME</p>
+          <h1>できることから、科学に参加する。</h1>
+          <p>Shizukuは、研究の小さなタスクと協力したい人をつなぐ公開依頼板です。成果は依頼者が確認し、あなたの科学への貢献としてAT Protocol上に残せます。</p>
+          <div class="hero-actions"><a class="primary" href="/requests">募集中の依頼を見る</a><a href="#how-it-works">しくみを知る</a></div>
+        </div>
+        <div class="hero-example" aria-label="Shizukuでできることの例">
+          <p class="example-label">たとえば、こんな協力から</p>
+          <ul>
+            <li><span>01</span><div><strong>論文から数値を拾う</strong><small>データ抽出</small></div></li>
+            <li><span>02</span><div><strong>グラフを読み解く</strong><small>図表読解</small></div></li>
+            <li><span>03</span><div><strong>解析結果を確かめる</strong><small>再現性確認</small></div></li>
+          </ul>
+          <p>専門家だけでなく、依頼内容を理解して取り組める人なら参加できます。</p>
+        </div>
+      </section>
 
-    <aside v-if="route.path === '/' && !authed" class="notice"><strong>Lexiconは未公開です。</strong> 管理下ドメインが決まるまでは、第三者がNSIDから独立にスキーマを解決できるとは主張しません。</aside>
+      <section id="how-it-works" class="public-intro" aria-labelledby="how-title">
+        <div class="section-heading">
+          <div><p class="eyebrow">HOW IT WORKS</p><h2 id="how-title">依頼から、検証できる貢献記録まで</h2></div>
+          <p>アカウントがなくても依頼と成果、発行された称号を閲覧できます。参加するときだけBlueskyアカウントでログインします。</p>
+        </div>
+        <ol class="journey">
+          <li><span>1</span><div><strong>依頼を見つける</strong><p>公開一覧から、自分の知識や時間で取り組める科学タスクを探します。</p></div></li>
+          <li><span>2</span><div><strong>応募・成果を提出する</strong><p>内容を確認して応募し、完成した成果のURLを自分のPDSに記録します。</p></div></li>
+          <li><span>3</span><div><strong>貢献が記録に残る</strong><p>依頼者が成果を確認すると、証拠関係をたどって検証できる称号が発行されます。</p></div></li>
+        </ol>
+      </section>
+
+      <PublicRequestsPreview />
+
+      <section class="public-trust">
+        <div><p class="eyebrow">YOUR RECORD, YOUR PDS</p><h2>サービスの中だけで終わらない。</h2><p>依頼・提出・称号は、それぞれの参加者が管理するPDSに保存されます。検索索引が停止しても、元のレコードとそのつながりをPDSから直接確認できます。</p></div>
+        <form class="lookup" @submit.prevent="openRecord"><label for="lookup">称号や依頼の共有URLを確認する</label><p>ログインせずに公開レコードを開けます。</p><div><input id="lookup" v-model="lookup" placeholder="共有URL または at://…"><button>開く</button></div></form>
+      </section>
+    </template>
 
     <section v-if="!auth.ready.value" class="login panel loading-panel" aria-live="polite"><div><p class="eyebrow">RESTORING SESSION</p><h2>接続を確認しています</h2></div></section>
-    <section v-else-if="!auth.session.value || !auth.canWrite.value" class="login panel">
+    <section v-else-if="!auth.session.value || !auth.canWrite.value" id="login" class="login panel">
       <div><p class="eyebrow">WRITE TO YOUR PDS</p><h2>{{ auth.session.value ? 'OAuth権限を更新' : 'Blueskyでログイン' }}</h2><p v-if="auth.session.value">提出受信箱の権限が追加されました。現在のアカウントで再認可すると、依頼・提出・称号の操作を続けられます。</p><p v-else>パスワードはShizukuに渡りません。セッションはこのブラウザのIndexedDBだけに保存され、ストレージを消すとログアウトします。</p></div>
       <form @submit.prevent="login"><template v-if="!auth.session.value"><label for="handle">ハンドル</label><input id="handle" v-model="handle" required placeholder="your-handle.bsky.social" autocomplete="username"></template><p v-else><code>{{ auth.did.value }}</code></p><button :disabled="busy">{{ auth.session.value ? 'このアカウントの権限を更新' : 'OAuthで続ける' }}</button></form>
     </section>

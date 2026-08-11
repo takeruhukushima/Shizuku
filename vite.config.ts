@@ -2,6 +2,9 @@
 import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { getPlatformProxy } from 'wrangler'
+
+type DevBindings = { DB: unknown }
 
 export default defineConfig({
   // Bind to the IPv4 loopback so AT Protocol OAuth works: its loopback client
@@ -12,9 +15,29 @@ export default defineConfig({
     {
       name: 'shizuku-local-ssr',
       configureServer(server) {
+        let platformPromise: ReturnType<typeof getPlatformProxy<DevBindings>> | undefined
+        const platform = () => platformPromise ??= getPlatformProxy<DevBindings>({ environment: 'vite', remoteBindings: true })
+        server.httpServer?.once('close', () => { void platformPromise?.then(({ dispose }) => dispose()) })
+
         server.middlewares.use(async (request, response, next) => {
           const url = new URL(request.url ?? '/', 'http://127.0.0.1')
           const pathname = url.pathname
+          if (pathname === '/api/requests/recent') {
+            response.setHeader('Content-Type', 'application/json; charset=utf-8')
+            response.setHeader('Cache-Control', 'no-store')
+            try {
+              const [{ env }, { searchBounties }] = await Promise.all([
+                platform(),
+                server.ssrLoadModule('/worker/queries.ts'),
+              ])
+              response.statusCode = 200
+              response.end(JSON.stringify(await searchBounties(env.DB, { status: 'open', limit: 6, offset: 0 })))
+            } catch (error) {
+              response.statusCode = 503
+              response.end(JSON.stringify({ error: error instanceof Error ? error.message : '依頼一覧を取得できません' }))
+            }
+            return
+          }
           if (pathname === '/api/inspect') {
             response.setHeader('Content-Type', 'application/json; charset=utf-8')
             response.setHeader('Cache-Control', 'no-store')
@@ -49,12 +72,20 @@ export default defineConfig({
               return
             }
           }
-          if (!/^\/(b|s|c|u)\//.test(pathname)) {
+          if (pathname !== '/requests' && !/^\/(b|s|c|u)\//.test(pathname)) {
             next()
             return
           }
           const { renderPath } = await server.ssrLoadModule('/src/ssr/render.ts')
-          const rendered = await renderPath(request.url ?? pathname)
+          let deps = {}
+          if (pathname === '/requests') {
+            const [{ env }, { searchBounties }] = await Promise.all([
+              platform(),
+              server.ssrLoadModule('/worker/queries.ts'),
+            ])
+            deps = { searchBounties: (query: unknown) => searchBounties(env.DB, query) }
+          }
+          const rendered = await renderPath(request.url ?? pathname, deps)
           response.statusCode = rendered.status
           response.setHeader('Content-Type', 'text/html; charset=utf-8')
           response.setHeader('Cache-Control', 'no-store')

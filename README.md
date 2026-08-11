@@ -44,7 +44,7 @@ Node.js 22 以上と pnpm 10 を使用します。
 
 ```sh
 pnpm install
-pnpm dev          # SPA のみ（vite）。索引や検索は含みません
+pnpm dev          # Vite。公開検索はリモートD1を読み取り専用で参照
 pnpm test
 pnpm typecheck
 
