@@ -87,6 +87,13 @@ export default {
       if (!did || !did.startsWith('did:')) return json({ error: 'didが必要です' }, 400)
       return json(await activityForDid(env.DB, did))
     }
+    if (path === '/api/requests/recent') {
+      try {
+        return json(await searchBounties(env.DB, { status: 'open', limit: 6, offset: 0 }), 200, 'public, max-age=60')
+      } catch {
+        return json({ error: '依頼一覧を取得できません' }, 503)
+      }
+    }
     if (path === '/requests' || RECORD_PAGE.test(path)) {
       const deps: RenderDeps = {
         searchBounties: (query) => searchBounties(env.DB, query),

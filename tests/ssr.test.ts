@@ -23,6 +23,8 @@ describe('renderRequests', () => {
     expect(html).toContain('再現性確認')
     expect(html).toContain('/b/did%3Aplc%3Areq/3kb')
     expect(html).toContain('1件中 1–1件を表示')
+    expect(html).toContain('閲覧にログインは必要ありません')
+    expect(html).toContain('minlength="3"')
   })
 
   it('escapes a malicious indexed title', async () => {
@@ -35,7 +37,7 @@ describe('renderRequests', () => {
 
   it('shows a notice when the index is unavailable', async () => {
     const html = await renderRequests(new URL('https://shizuku.example/requests'), {})
-    expect(html).toContain('検索索引はデプロイ環境')
+    expect(html).toContain('現在、依頼の検索一覧を読み込めません')
   })
 })
 // /MAGI

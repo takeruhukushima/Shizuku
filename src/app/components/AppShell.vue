@@ -36,6 +36,14 @@ watch(() => route.fullPath, () => { drawerOpen.value = false })
       />
     </template>
 
+    <header v-else class="public-topbar">
+      <RouterLink class="brand" to="/"><span>雫</span><b>Shizuku</b></RouterLink>
+      <nav aria-label="公開ナビゲーション">
+        <a href="/requests">依頼をさがす</a>
+        <a class="public-login-link" href="/#login">ログイン</a>
+      </nav>
+    </header>
+
     <div class="app-body">
       <main><slot /></main>
       <footer>
